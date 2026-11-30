@@ -39,6 +39,17 @@ PAIR_ERRORS = {
 
 
 class SlateConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Add an HA Slate panel to Home Assistant, or pair it again.
+
+    The panel is found by zeroconf discovery (then confirmed by the user) or by a host
+    and port entered by hand. Either way the flow fetches the panel's TLS certificate
+    fingerprint (trust on first use) and its hello, keyed on its device id so a panel is
+    added once, then pairs with the optional factory pairing code. It creates a config
+    entry holding the host, port, fingerprint, long-term token and device id. Reauth
+    repeats the probe and pairing, aborting if a different panel answers, and updates
+    the existing entry instead.
+    """
+
     VERSION = 1
 
     def __init__(self) -> None:

@@ -28,6 +28,19 @@ MAX_MODEL_BYTES = 8 * 1024 * 1024
 
 @dataclass(frozen=True)
 class CustomWakeWord:
+    """A validated custom wake word model from ``<config>/custom_wake_words/``.
+
+    Only ``scan`` creates these, and only for a pair of files that passed its checks.
+
+    Attributes:
+        id: The model's id, the shared file name stem (lowercase letters, digits, ``-`` or ``_``).
+        wake_word: The phrase the model detects, as shown to the user.
+        config: The model's parsed JSON config, as written (sent to the panel unchanged).
+        model_path: Path to the ``.tflite`` model file.
+        sha256: Hex SHA-256 of the model file, which the panel checks on install.
+        size: The model file's size in bytes (at most 8 MB).
+    """
+
     id: str
     wake_word: str
     config: dict[str, Any]
