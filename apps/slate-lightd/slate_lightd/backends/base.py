@@ -18,5 +18,5 @@ class Backend(abc.ABC):
     def write(self, frame: list[tuple[int, int, int]]) -> None:
         """Push one frame. Must not block for longer than one frame period."""
 
-    def close(self) -> None:  # pragma: no cover - trivial
+    def close(self) -> None:  # noqa: B027  # pragma: no cover - trivial (an optional hook, so not abstract)
         """Release the device. The default does nothing; backends holding a handle override it."""

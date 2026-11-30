@@ -51,9 +51,27 @@ def main() -> None:
     platforms = [f"manylinux_{major}_{m}_{a.arch}" for m in range(int(minor), 16, -1)] + [f"manylinux2014_{a.arch}"]
 
     with tempfile.TemporaryDirectory() as tmp:
-        cmd = [sys.executable, "-m", "pip", "download", "--quiet", "--no-cache-dir", "-d", tmp,
-               "--only-binary=:all:", "--implementation", "cp", "--python-version", a.python,
-               "--abi", f"cp{pyver}", "--abi", "abi3", "--abi", "none"]
+        cmd = [
+            sys.executable,
+            "-m",
+            "pip",
+            "download",
+            "--quiet",
+            "--no-cache-dir",
+            "-d",
+            tmp,
+            "--only-binary=:all:",
+            "--implementation",
+            "cp",
+            "--python-version",
+            a.python,
+            "--abi",
+            f"cp{pyver}",
+            "--abi",
+            "abi3",
+            "--abi",
+            "none",
+        ]
         for p in platforms + ["any"]:
             cmd += ["--platform", p]
         subprocess.run(cmd + deps, check=True)
@@ -63,7 +81,7 @@ def main() -> None:
             f"# Target: cp{pyver} / glibc {a.glibc} / {a.arch}",
             "# Requirements: " + ", ".join(deps),
             "",
-            f"{a.var} = \"\\",
+            f'{a.var} = "\\',
         ]
         checks = []
         for w in wheels:

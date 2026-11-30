@@ -25,7 +25,7 @@ class SlateEntity(Entity):
         mac = device.device_id
         connections = set()
         if len(mac) == 12 and all(c in "0123456789abcdef" for c in mac):
-            connections.add((CONNECTION_NETWORK_MAC, ":".join(mac[i:i + 2] for i in range(0, 12, 2))))
+            connections.add((CONNECTION_NETWORK_MAC, ":".join(mac[i : i + 2] for i in range(0, 12, 2))))
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, device.device_id)},
             connections=connections,

@@ -5,7 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.light import (
-    ATTR_BRIGHTNESS, ATTR_EFFECT, ATTR_RGB_COLOR, ColorMode, LightEntity, LightEntityFeature,
+    ATTR_BRIGHTNESS,
+    ATTR_EFFECT,
+    ATTR_RGB_COLOR,
+    ColorMode,
+    LightEntity,
+    LightEntityFeature,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -16,8 +21,9 @@ from .device import SlateDevice
 from .entity import SlateEntity
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SlateConfigEntry,
-                            async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant, entry: SlateConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
     """Add the edge light, and the display backlight when the panel reports one."""
     device = entry.runtime_data
     entities: list[LightEntity] = [SlateEdgeLight(device)]
@@ -68,10 +74,10 @@ class SlateEdgeLight(_SlateLight):
     @property
     def rgb_color(self) -> tuple[int, int, int] | None:
         """The user colour as 0–255 RGB (the panel reports 0–1), or None before it has reported one."""
-        l = self._light
-        if "red" not in l:
+        light = self._light
+        if "red" not in light:
             return None
-        return (round(l["red"] * 255), round(l["green"] * 255), round(l["blue"] * 255))
+        return (round(light["red"] * 255), round(light["green"] * 255), round(light["blue"] * 255))
 
     @property
     def effect(self) -> str | None:

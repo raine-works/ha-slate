@@ -1,3 +1,4 @@
 -r requirements-target.txt
 pytest
 pytest-asyncio
+ruff==0.17.6

@@ -12,12 +12,12 @@ Audio path:
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncGenerator
 import io
 import logging
 import time
-import wave
-from collections.abc import AsyncGenerator
 from typing import Any
+import wave
 
 from homeassistant.components import ffmpeg, intent, tts
 from homeassistant.components.assist_pipeline import PipelineEvent, PipelineEventType, PipelineStage
@@ -37,7 +37,13 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import SlateConfigEntry
 from .client import SlateError
 from .const import (
-    AUDIO_CHUNK_BYTES, CH_MIC, CH_SPK, DOMAIN, EVENT_WAKE_WORD_DETECTED, TTS_SAMPLE_RATE, TTS_TIMEOUT_EXTRA,
+    AUDIO_CHUNK_BYTES,
+    CH_MIC,
+    CH_SPK,
+    DOMAIN,
+    EVENT_WAKE_WORD_DETECTED,
+    TTS_SAMPLE_RATE,
+    TTS_TIMEOUT_EXTRA,
 )
 from .device import SlateDevice
 from .entity import SlateEntity
@@ -47,15 +53,24 @@ _LOGGER = logging.getLogger(__name__)
 # Only what the panel needs from each pipeline event (keeps transcripts and
 # intent payloads off the wire unless the panel uses them).
 _FORWARD = {
-    PipelineEventType.RUN_START, PipelineEventType.WAKE_WORD_END, PipelineEventType.STT_START,
-    PipelineEventType.STT_VAD_START, PipelineEventType.STT_VAD_END, PipelineEventType.STT_END,
-    PipelineEventType.INTENT_START, PipelineEventType.INTENT_END, PipelineEventType.TTS_START,
-    PipelineEventType.TTS_END, PipelineEventType.RUN_END, PipelineEventType.ERROR,
+    PipelineEventType.RUN_START,
+    PipelineEventType.WAKE_WORD_END,
+    PipelineEventType.STT_START,
+    PipelineEventType.STT_VAD_START,
+    PipelineEventType.STT_VAD_END,
+    PipelineEventType.STT_END,
+    PipelineEventType.INTENT_START,
+    PipelineEventType.INTENT_END,
+    PipelineEventType.TTS_START,
+    PipelineEventType.TTS_END,
+    PipelineEventType.RUN_END,
+    PipelineEventType.ERROR,
 }
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SlateConfigEntry,
-                            async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant, entry: SlateConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
     """Add the panel's Assist satellite entity."""
     async_add_entities([SlateAssistSatellite(entry.runtime_data)])
 
@@ -115,8 +130,9 @@ class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
         await super().async_added_to_hass()
         self.device.satellite = self
         assert self.registry_entry is not None and self.registry_entry.device_id is not None
-        self.async_on_remove(intent.async_register_timer_handler(
-            self.hass, self.registry_entry.device_id, self._handle_timer))
+        self.async_on_remove(
+            intent.async_register_timer_handler(self.hass, self.registry_entry.device_id, self._handle_timer)
+        )
 
     async def async_will_remove_from_hass(self) -> None:
         """Unregister from the device and end any pipeline's audio stream."""
@@ -131,8 +147,9 @@ class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
         state = self.device.state
         return AssistSatelliteConfiguration(
             available_wake_words=[
-                AssistSatelliteWakeWord(id=w["id"], wake_word=w["wake_word"],
-                                        trained_languages=list(w.get("trained_languages", [])))
+                AssistSatelliteWakeWord(
+                    id=w["id"], wake_word=w["wake_word"], trained_languages=list(w.get("trained_languages", []))
+                )
                 for w in state.get("wake_words", [])
             ],
             active_wake_words=list(state.get("settings", {}).get("active_wake_words", [])),
@@ -161,13 +178,16 @@ class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
         elif typ == "played":
             self._on_played(msg)
         elif typ == "wake-word-detected":
-            self.hass.bus.async_fire(EVENT_WAKE_WORD_DETECTED, {
-                "device_id": self.registry_entry.device_id if self.registry_entry else None,
-                "entity_id": self.entity_id,
-                "wake_word_id": msg.get("wake_word_id"),
-                "wake_word_phrase": msg.get("wake_word_phrase"),
-                "probability": msg.get("probability"),
-            })
+            self.hass.bus.async_fire(
+                EVENT_WAKE_WORD_DETECTED,
+                {
+                    "device_id": self.registry_entry.device_id if self.registry_entry else None,
+                    "entity_id": self.entity_id,
+                    "wake_word_id": msg.get("wake_word_id"),
+                    "wake_word_phrase": msg.get("wake_word_phrase"),
+                    "probability": msg.get("probability"),
+                },
+            )
 
     @callback
     def async_handle_binary(self, channel: int, payload: bytes) -> None:
@@ -229,6 +249,7 @@ class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
                 await self.device.async_send(msg)
             except SlateError as err:
                 _LOGGER.debug("Dropped %s: %s", msg.get("type"), err)
+
         self.device.entry.async_create_background_task(self.hass, _go(), f"{self.entity_id} send")
 
     def on_pipeline_event(self, event: PipelineEvent) -> None:
@@ -249,7 +270,8 @@ class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
             out = {"has_audio": stream is not None}
             if stream is not None:
                 self.device.entry.async_create_background_task(
-                    self.hass, self._stream_tts(stream, self._run_id), f"{self.entity_id} tts")
+                    self.hass, self._stream_tts(stream, self._run_id), f"{self.entity_id} tts"
+                )
         elif event.type is PipelineEventType.ERROR:
             out = {"code": data.get("code"), "message": data.get("message")}
         elif event.type is PipelineEventType.RUN_END:
@@ -273,10 +295,18 @@ class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
                     if parsed is None:
                         continue
                     rate, width, channels, chunk = parsed
-                    await self.device.async_send({"type": "audio-start", "purpose": "tts", "rate": rate,
-                                                  "width": width, "channels": channels, "run_id": run_id})
+                    await self.device.async_send(
+                        {
+                            "type": "audio-start",
+                            "purpose": "tts",
+                            "rate": rate,
+                            "width": width,
+                            "channels": channels,
+                            "run_id": run_id,
+                        }
+                    )
                 for i in range(0, len(chunk), AUDIO_CHUNK_BYTES):
-                    await self.device.async_send_binary(CH_SPK, chunk[i:i + AUDIO_CHUNK_BYTES])
+                    await self.device.async_send_binary(CH_SPK, chunk[i : i + AUDIO_CHUNK_BYTES])
                 seconds += len(chunk) / (rate * width * channels)
             if rate:
                 await self.device.async_send({"type": "audio-stop", "purpose": "tts", "run_id": run_id})
@@ -285,7 +315,8 @@ class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
         # If the panel never confirms playback, don't leave the entity "responding".
         remaining = max(0.0, seconds - (time.monotonic() - started)) + TTS_TIMEOUT_EXTRA
         self._tts_deadline_task = self.device.entry.async_create_background_task(
-            self.hass, self._tts_deadline(remaining), f"{self.entity_id} tts deadline")
+            self.hass, self._tts_deadline(remaining), f"{self.entity_id} tts deadline"
+        )
 
     async def _tts_deadline(self, seconds: float) -> None:
         await asyncio.sleep(seconds)
@@ -294,7 +325,10 @@ class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
 
     # -- announcements / start conversation ------------------------------------
     async def async_announce(self, announcement: AssistSatelliteAnnouncement) -> None:
-        """Play the announcement and wait for the panel to confirm it (or a timeout); raises ``SlateError`` if disconnected."""
+        """Play the announcement and wait for the panel to confirm it (or a timeout).
+
+        Raises ``SlateError`` if disconnected.
+        """
         await self._play_media("announce", announcement)
 
     async def async_start_conversation(self, start_announcement: AssistSatelliteAnnouncement) -> None:
@@ -307,15 +341,30 @@ class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
             self._ffmpeg = ffmpeg.get_ffmpeg_manager(self.hass)
         sources = [m for m in (announcement.preannounce_media_id, announcement.media_id) if m]
         self._played.clear()
-        await self.device.async_send({"type": "audio-start", "purpose": purpose, "rate": TTS_SAMPLE_RATE,
-                                      "width": 2, "channels": 1})
+        await self.device.async_send(
+            {"type": "audio-start", "purpose": purpose, "rate": TTS_SAMPLE_RATE, "width": 2, "channels": 1}
+        )
         total = 0
         try:
             for media in sources:
                 proc = await asyncio.create_subprocess_exec(
-                    self._ffmpeg.binary, "-protocol_whitelist", "http,https,file,tcp,tls", "-i", media,
-                    "-f", "s16le", "-ac", "1", "-ar", str(TTS_SAMPLE_RATE), "-nostats", "pipe:",
-                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, close_fds=False)
+                    self._ffmpeg.binary,
+                    "-protocol_whitelist",
+                    "http,https,file,tcp,tls",
+                    "-i",
+                    media,
+                    "-f",
+                    "s16le",
+                    "-ac",
+                    "1",
+                    "-ar",
+                    str(TTS_SAMPLE_RATE),
+                    "-nostats",
+                    "pipe:",
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.DEVNULL,
+                    close_fds=False,
+                )
                 assert proc.stdout is not None
                 while chunk := await proc.stdout.read(AUDIO_CHUNK_BYTES):
                     await self.device.async_send_binary(CH_SPK, chunk)
@@ -332,11 +381,17 @@ class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
     # -- timers ----------------------------------------------------------------
     @callback
     def _handle_timer(self, event_type: intent.TimerEventType, timer: intent.TimerInfo) -> None:
-        self._send({
-            "type": "timer", "event": str(event_type), "timer_id": timer.id, "name": timer.name,
-            "total_seconds": getattr(timer, "created_seconds", timer.seconds),
-            "seconds_left": timer.seconds_left, "is_active": timer.is_active,
-        })
+        self._send(
+            {
+                "type": "timer",
+                "event": str(event_type),
+                "timer_id": timer.id,
+                "name": timer.name,
+                "total_seconds": getattr(timer, "created_seconds", timer.seconds),
+                "seconds_left": timer.seconds_left,
+                "is_active": timer.is_active,
+            }
+        )
 
 
 def _parse_wav(data: bytes) -> tuple[int, int, int, bytes] | None:
@@ -345,5 +400,5 @@ def _parse_wav(data: bytes) -> tuple[int, int, int, bytes] | None:
     try:
         with wave.open(io.BytesIO(data), "rb") as w:
             return w.getframerate(), w.getsampwidth(), w.getnchannels(), w.readframes(w.getnframes())
-    except (wave.Error, EOFError):
+    except wave.Error, EOFError:
         return None

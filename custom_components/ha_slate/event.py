@@ -12,8 +12,9 @@ from .device import SlateDevice
 from .entity import SlateEntity
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SlateConfigEntry,
-                            async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant, entry: SlateConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
     """Add the wake word event entity."""
     async_add_entities([SlateWakeWordEvent(entry.runtime_data)])
 
@@ -37,7 +38,12 @@ class SlateWakeWordEvent(SlateEntity, EventEntity):
     def _on_event(self, event: Event) -> None:
         if event.data.get("device_id") != (self.registry_entry.device_id if self.registry_entry else None):
             return
-        self._trigger_event("detected", {"wake_word_id": event.data.get("wake_word_id"),
-                                         "wake_word_phrase": event.data.get("wake_word_phrase"),
-                                         "probability": event.data.get("probability")})
+        self._trigger_event(
+            "detected",
+            {
+                "wake_word_id": event.data.get("wake_word_id"),
+                "wake_word_phrase": event.data.get("wake_word_phrase"),
+                "probability": event.data.get("probability"),
+            },
+        )
         self.async_write_ha_state()

@@ -12,8 +12,9 @@ from .device import SlateDevice
 from .entity import SlateEntity
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SlateConfigEntry,
-                            async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant, entry: SlateConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
     """Add the speaker volume slider."""
     async_add_entities([SlateVolume(entry.runtime_data)])
 

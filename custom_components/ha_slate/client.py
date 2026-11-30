@@ -9,6 +9,7 @@ re-authentication flow instead of silently connecting.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 import contextlib
 import hashlib
 import hmac
@@ -16,7 +17,6 @@ import itertools
 import json
 import logging
 import ssl
-from collections.abc import Callable
 from typing import Any
 
 import aiohttp
@@ -97,8 +97,9 @@ class SlateClient:
     def connected(self) -> bool:
         return self._ws is not None and not self._ws.closed
 
-    async def connect(self, token: str | None = None, *, pair: bool = False,
-                      pairing_code: str | None = None) -> dict[str, Any]:
+    async def connect(
+        self, token: str | None = None, *, pair: bool = False, pairing_code: str | None = None
+    ) -> dict[str, Any]:
         """Open, authenticate (or pair). Returns the auth-ok message (with token if paired)."""
         url = f"wss://{self.host}:{self.port}/v1"
         try:

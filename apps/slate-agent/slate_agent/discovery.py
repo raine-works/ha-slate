@@ -42,8 +42,13 @@ class Advertiser:
             port=self.port,
             addresses=addresses,
             server=f"{host}.local.",
-            properties={"id": self.device_id, "name": self.name, "version": self.version,
-                        "protocol": str(PROTOCOL_VERSION), "paired": "1" if self.paired else "0"},
+            properties={
+                "id": self.device_id,
+                "name": self.name,
+                "version": self.version,
+                "protocol": str(PROTOCOL_VERSION),
+                "paired": "1" if self.paired else "0",
+            },
         )
         self._zc = AsyncZeroconf()
         await self._zc.async_register_service(self._info)

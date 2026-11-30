@@ -14,11 +14,14 @@ from .device import SlateDevice
 from .entity import SlateEntity
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SlateConfigEntry,
-                            async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant, entry: SlateConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
     """Add the microphone mute and wake chime switches."""
     device = entry.runtime_data
-    async_add_entities([SlateSettingSwitch(device, "muted", None), SlateSettingSwitch(device, "wake_sound", EntityCategory.CONFIG)])
+    async_add_entities(
+        [SlateSettingSwitch(device, "muted", None), SlateSettingSwitch(device, "wake_sound", EntityCategory.CONFIG)]
+    )
 
 
 class SlateSettingSwitch(SlateEntity, SwitchEntity):

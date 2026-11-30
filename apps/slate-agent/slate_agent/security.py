@@ -6,12 +6,12 @@ import hashlib
 import hmac
 import logging
 import os
+from pathlib import Path
 import secrets
 import ssl
 import subprocess
 import time
 import uuid
-from pathlib import Path
 
 _LOG = logging.getLogger(__name__)
 
@@ -50,10 +50,26 @@ def ensure_certificate(state_dir: Path, common_name: str) -> tuple[Path, Path, s
     if not (cert.exists() and key.exists()):
         state_dir.mkdir(parents=True, exist_ok=True)
         subprocess.run(
-            ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
-             "-nodes", "-days", "36500", "-subj", f"/CN={common_name}",
-             "-keyout", str(key), "-out", str(cert)],
-            check=True, capture_output=True,
+            [
+                "openssl",
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:prime256v1",
+                "-nodes",
+                "-days",
+                "36500",
+                "-subj",
+                f"/CN={common_name}",
+                "-keyout",
+                str(key),
+                "-out",
+                str(cert),
+            ],
+            check=True,
+            capture_output=True,
         )
         os.chmod(key, 0o600)
         _LOG.info("generated TLS certificate for %s", common_name)
@@ -87,7 +103,9 @@ class Pairing:
     Failed attempts are rate limited. A factory reset (wiping /data) unpairs.
     """
 
-    def __init__(self, token_file: Path, pairing_code_file: Path | None = None, window_s: float = PAIRING_WINDOW_S) -> None:
+    def __init__(
+        self, token_file: Path, pairing_code_file: Path | None = None, window_s: float = PAIRING_WINDOW_S
+    ) -> None:
         """Keep the token in ``token_file``; the pairing window opens now and lasts ``window_s`` seconds."""
         self.token_file = token_file
         self.code_file = pairing_code_file
@@ -145,11 +163,11 @@ class Pairing:
         return token, None
 
     def unpair(self) -> None:
-        """Forget the token; a no-op if unpaired. Without a pairing code, the window doesn't reopen until the agent restarts."""
-        try:
-            self.token_file.unlink()
-        except FileNotFoundError:
-            pass
+        """Forget the token; a no-op if unpaired.
+
+        Without a pairing code, the window doesn't reopen until the agent restarts.
+        """
+        self.token_file.unlink(missing_ok=True)
 
 
 def _write_private(path: Path, content: str) -> None:

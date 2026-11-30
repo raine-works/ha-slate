@@ -22,16 +22,16 @@ under ``custom_dir``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass, field
 import hashlib
 import json
 import logging
 import os
+from pathlib import Path
 import re
 import time
-from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Protocol
-from collections.abc import Callable
 
 _LOG = logging.getLogger(__name__)
 
@@ -80,9 +80,14 @@ class WakeWordModel:
 
     def describe(self) -> dict[str, Any]:
         """The model as reported to Home Assistant (no paths or tuning)."""
-        return {"id": self.id, "wake_word": self.wake_word, "type": self.type,
-                "trained_languages": self.trained_languages, "builtin": self.builtin,
-                "sha256": self.sha256}
+        return {
+            "id": self.id,
+            "wake_word": self.wake_word,
+            "type": self.type,
+            "trained_languages": self.trained_languages,
+            "builtin": self.builtin,
+            "sha256": self.sha256,
+        }
 
 
 def parse_config(model_id: str, config: dict[str, Any], model_path: Path) -> WakeWordModel:
@@ -214,8 +219,11 @@ def _scan_builtin(directory: Path, kind: str) -> list[WakeWordModel]:
             if tfl.stem in ("melspectrogram", "embedding_model"):
                 continue
             # Same phrase as the micro model -> distinct id, micro stays the default.
-            out.append(WakeWordModel(f"{tfl.stem}_oww", tfl.stem.replace("_", " ").title(),
-                                     TYPE_OWW, tfl, ["en"], 0.5, 1, builtin=True))
+            out.append(
+                WakeWordModel(
+                    f"{tfl.stem}_oww", tfl.stem.replace("_", " ").title(), TYPE_OWW, tfl, ["en"], 0.5, 1, builtin=True
+                )
+            )
     return out
 
 
@@ -251,6 +259,7 @@ def _atomic_write(path: Path, data: bytes) -> None:
 # Detection
 # -----------------------------------------------------------------------------
 
+
 @dataclass
 class Detection:
     """A wake word heard: the model's ID, its phrase and the probability that crossed the cutoff."""
@@ -282,17 +291,29 @@ class TfliteRunner:
         if micro_models:
             from pymicro_wakeword import MicroWakeWord, MicroWakeWordFeatures
             from pymicro_wakeword.microwakeword import _MODULE_LIB_DIR
+
             lib = next(iter(_MODULE_LIB_DIR.glob("*tensorflowlite_c.*")))
             self.micro_features = MicroWakeWordFeatures()
             for m in micro_models:
                 # Cutoff 0 here: thresholding happens in WakeWordEngine so the
                 # sensitivity preset applies uniformly to both model types.
-                self.micro.append((m.id, MicroWakeWord(
-                    m.id, wake_word=m.wake_word, tflite_model=m.model_path, probability_cutoff=0.0,
-                    sliding_window_size=m.sliding_window_size, trained_languages=m.trained_languages,
-                    libtensorflowlite_c_path=lib)))
+                self.micro.append(
+                    (
+                        m.id,
+                        MicroWakeWord(
+                            m.id,
+                            wake_word=m.wake_word,
+                            tflite_model=m.model_path,
+                            probability_cutoff=0.0,
+                            sliding_window_size=m.sliding_window_size,
+                            trained_languages=m.trained_languages,
+                            libtensorflowlite_c_path=lib,
+                        ),
+                    )
+                )
         if oww_models:
             from pyopen_wakeword import OpenWakeWord, OpenWakeWordFeatures
+
             self.oww_features = OpenWakeWordFeatures.from_builtin()
             for m in oww_models:
                 self.oww.append((m.id, OpenWakeWord.from_model(m.model_path)))
@@ -322,9 +343,13 @@ class TfliteRunner:
 class WakeWordEngine:
     """Detects the active wake words in the microphone stream, at most once per ``REFRACTORY_S``."""
 
-    def __init__(self, models: list[WakeWordModel], sensitivity: str = "default",
-                 runner_factory: Callable[[list[WakeWordModel]], _Runner] = TfliteRunner,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        models: list[WakeWordModel],
+        sensitivity: str = "default",
+        runner_factory: Callable[[list[WakeWordModel]], _Runner] = TfliteRunner,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         """Listen for ``models`` with each cutoff adjusted by ``sensitivity`` (unknown values mean default).
 
         ``runner_factory`` and ``clock`` are seams for tests. With no models it

@@ -11,9 +11,10 @@ light" composes for free.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+from dataclasses import dataclass, field
 import logging
 import time
-from dataclasses import dataclass, field
 
 from .backends import Backend
 from .color import RGB, gamma_lut, scale, to_bytes
@@ -63,7 +64,9 @@ class Claim:
 class Engine:
     """Renders the highest-priority live claim to a backend, within the power budget."""
 
-    def __init__(self, backend: Backend, budget: PowerBudget, fps: float = 50.0, gamma: float = 2.2, reverse: bool = False) -> None:
+    def __init__(
+        self, backend: Backend, budget: PowerBudget, fps: float = 50.0, gamma: float = 2.2, reverse: bool = False
+    ) -> None:
         """Drive ``backend`` at up to ``fps`` frames a second while animating.
 
         ``gamma`` sets the colour correction curve; ``reverse`` flips the bar's
@@ -78,8 +81,18 @@ class Engine:
         self._wake = asyncio.Event()
 
     # -- producer API -------------------------------------------------------
-    def claim(self, source: str, effect: str, color: RGB, *, brightness: float = 1.0, value: float = 0.0,
-              ttl: float | None = None, priority: int | None = None, restart: bool = True) -> None:
+    def claim(
+        self,
+        source: str,
+        effect: str,
+        color: RGB,
+        *,
+        brightness: float = 1.0,
+        value: float = 0.0,
+        ttl: float | None = None,
+        priority: int | None = None,
+        restart: bool = True,
+    ) -> None:
         """Set (or replace) ``source``'s claim.
 
         ``priority`` defaults to ``PRIORITY`` for the source's kind (0 if unknown);
@@ -146,7 +159,5 @@ class Engine:
             animated = top is not None and top.effect not in ("solid", "off", "ends", "progress")
             # Static frames: sleep until something changes (zero CPU when idle).
             self._wake.clear()
-            try:
+            with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), self.period if animated else 1.0)
-            except TimeoutError:
-                pass

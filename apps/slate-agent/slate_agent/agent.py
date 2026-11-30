@@ -12,17 +12,17 @@ Voice state machine::
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
+from dataclasses import dataclass, field
 import enum
 import json
 import logging
+from pathlib import Path
 import secrets
 import time
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
-from collections.abc import Callable
 
 from . import __version__, audio
 from .lightd import LightdClient
@@ -33,11 +33,11 @@ from .wakeword import MAX_ACTIVE, Detection, WakeWordEngine, WakeWordError, Wake
 
 _LOG = logging.getLogger(__name__)
 
-STREAM_TIMEOUT_S = 30.0     # hard cap on one utterance
-RESPONSE_TIMEOUT_S = 20.0   # waiting for HA after the utterance ended
+STREAM_TIMEOUT_S = 30.0  # hard cap on one utterance
+RESPONSE_TIMEOUT_S = 20.0  # waiting for HA after the utterance ended
 AUTH_TIMEOUT_S = 10.0
 UPLOAD_TIMEOUT_S = 60.0
-HA_WAKE_RETRY_S = 5.0       # back-off after a failed HA-side wake word run
+HA_WAKE_RETRY_S = 5.0  # back-off after a failed HA-side wake word run
 
 
 class VoiceState(enum.StrEnum):
@@ -70,8 +70,8 @@ class AgentPaths:
     """
 
     state_dir: Path
-    kiosk_env: Path | None = None        # written when HA changes the kiosk URL
-    runtime_dir: Path | None = None      # trigger files for privileged actions
+    kiosk_env: Path | None = None  # written when HA changes the kiosk URL
+    runtime_dir: Path | None = None  # trigger files for privileged actions
 
 
 class Session:
@@ -159,9 +159,11 @@ class Agent:
             self._unmuted.set()
         await self.lightd.voice_event("muted", {"muted": self.settings.muted})
         await self.lightd.voice_event("disconnected")
-        self._tasks = [asyncio.create_task(self._capture_loop(), name="capture"),
-                       asyncio.create_task(self._playback_loop(), name="playback"),
-                       asyncio.create_task(self._watchdog_loop(), name="watchdog")]
+        self._tasks = [
+            asyncio.create_task(self._capture_loop(), name="capture"),
+            asyncio.create_task(self._playback_loop(), name="playback"),
+            asyncio.create_task(self._watchdog_loop(), name="watchdog"),
+        ]
 
     async def stop(self) -> None:
         """Cancel the background tasks and stop capture and playback."""
@@ -201,9 +203,18 @@ class Agent:
         """
         session = Session(ws)
         nonce = secrets.token_hex(16)
-        await session.send({"type": "hello", "protocol": PROTOCOL_VERSION, "device_id": self.device_id,
-                            "name": self.name, "model": self.model, "sw_version": __version__,
-                            "paired": self.pairing.paired, "nonce": nonce})
+        await session.send(
+            {
+                "type": "hello",
+                "protocol": PROTOCOL_VERSION,
+                "device_id": self.device_id,
+                "name": self.name,
+                "model": self.model,
+                "sw_version": __version__,
+                "paired": self.pairing.paired,
+                "nonce": nonce,
+            }
+        )
         try:
             first = json.loads(await asyncio.wait_for(ws.recv(), AUTH_TIMEOUT_S))
         except Exception:  # timeout, garbage, or client gone (e.g. a probe that only reads hello)
@@ -259,15 +270,17 @@ class Agent:
         if self.session is None:
             return
         models = self.store.models()
-        await self.session.send({
-            "type": "state",
-            "voice_state": self.state.value,
-            "settings": self.settings.as_dict(),
-            "wake_words": [m.describe() for m in models.values()],
-            "max_active_wake_words": MAX_ACTIVE,
-            "lights": await self.lightd.lights(),
-            "sw_version": __version__,
-        })
+        await self.session.send(
+            {
+                "type": "state",
+                "voice_state": self.state.value,
+                "settings": self.settings.as_dict(),
+                "wake_words": [m.describe() for m in models.values()],
+                "max_active_wake_words": MAX_ACTIVE,
+                "lights": await self.lightd.lights(),
+                "sw_version": __version__,
+            }
+        )
 
     async def _reply(self, msg: dict[str, Any], ok: bool = True, **data: Any) -> None:
         if "id" in msg and self.session is not None:
@@ -331,7 +344,9 @@ class Agent:
             return  # stale event from a superseded run
         event, data = msg.get("event"), msg.get("data") or {}
         if event == "wake_word-end" and data.get("wake_word_output"):
-            await self.lightd.voice_event("wake_word_detected", {"wake_word_id": data["wake_word_output"].get("wake_word_id")})
+            await self.lightd.voice_event(
+                "wake_word_detected", {"wake_word_id": data["wake_word_output"].get("wake_word_id")}
+            )
             await self.lightd.voice_event("listening")
         elif event in ("stt-vad-end", "stt-end"):
             if self.state is VoiceState.STREAMING:
@@ -378,8 +393,12 @@ class Agent:
 
     async def _msg_timer(self, msg: dict[str, Any]) -> None:
         ev = msg.get("event")
-        data = {"id": msg.get("timer_id"), "name": msg.get("name") or "",
-                "total_seconds": msg.get("total_seconds", 0), "seconds_left": msg.get("seconds_left", 0)}
+        data = {
+            "id": msg.get("timer_id"),
+            "name": msg.get("name") or "",
+            "total_seconds": msg.get("total_seconds", 0),
+            "seconds_left": msg.get("seconds_left", 0),
+        }
         if ev == "started":
             await self.lightd.voice_event("timer_ticking", data)
         elif ev == "updated":
@@ -496,8 +515,14 @@ class Agent:
             await self.lightd.voice_event("pipeline_error", {"reason": "not_connected"})
             await self._play_queue.put(("chime", "error"))
             return
-        await self.session.send({"type": "wake-word-detected", "wake_word_id": det.id,
-                                 "wake_word_phrase": det.wake_word, "probability": round(det.probability, 3)})
+        await self.session.send(
+            {
+                "type": "wake-word-detected",
+                "wake_word_id": det.id,
+                "wake_word_phrase": det.wake_word,
+                "probability": round(det.probability, 3),
+            }
+        )
         if self.settings.wake_sound:
             await self._play_now(audio.chime("wake"))
         await self._start_run("stt", wake_word_id=det.id, wake_word_phrase=det.wake_word)
@@ -545,8 +570,11 @@ class Agent:
         while True:
             await asyncio.sleep(0.5)
             age = time.monotonic() - self._state_since
-            if self.state is VoiceState.STREAMING and age > STREAM_TIMEOUT_S \
-                    and self.settings.wake_word_location == "device":
+            if (
+                self.state is VoiceState.STREAMING
+                and age > STREAM_TIMEOUT_S
+                and self.settings.wake_word_location == "device"
+            ):
                 await self._end_stream()
             elif self.state is VoiceState.WAITING and age > RESPONSE_TIMEOUT_S:
                 await self._reset_voice("no response from Home Assistant")
@@ -569,8 +597,12 @@ class Agent:
                     purpose = value.get("purpose", "tts")
                     self._set_state(VoiceState.RESPONDING)
                     await self.lightd.voice_event("tts_speaking")
-                    await self.player.start(int(value["rate"]), int(value.get("width", 2)),
-                                            int(value.get("channels", 1)), self.settings.volume)
+                    await self.player.start(
+                        int(value["rate"]),
+                        int(value.get("width", 2)),
+                        int(value.get("channels", 1)),
+                        self.settings.volume,
+                    )
                 elif kind == "pcm" and purpose is not None:
                     await self.player.write(value)
                 elif kind == "stop" and purpose is not None:
@@ -582,8 +614,9 @@ class Agent:
                     await self.lightd.voice_event("tts_finished")
                     await self.lightd.voice_event("idle")
                     if self.session is not None:
-                        await self.session.send({"type": "played", "purpose": finished,
-                                                 "run_id": value.get("run_id", self.run_id)})
+                        await self.session.send(
+                            {"type": "played", "purpose": finished, "run_id": value.get("run_id", self.run_id)}
+                        )
                 elif kind == "chime":
                     await self._play_now(audio.chime(value))
                 elif kind == "event":

@@ -1,8 +1,8 @@
 """slate-lightctl: drive slate-lightd from shell scripts (RAUC hooks, units).
 
-    slate-lightctl claim system progress --color 0,80,255 --value 0.4
-    slate-lightctl release system
-    slate-lightctl status
+slate-lightctl claim system progress --color 0,80,255 --value 0.4
+slate-lightctl release system
+slate-lightctl status
 """
 
 from __future__ import annotations
@@ -48,8 +48,14 @@ def main() -> None:
     a = p.parse_args()
 
     if a.cmd == "claim":
-        req = {"claim": a.source, "effect": a.effect, "color": [int(x) for x in a.color.split(",")],
-               "brightness": a.brightness, "value": a.value, "ttl": a.ttl}
+        req = {
+            "claim": a.source,
+            "effect": a.effect,
+            "color": [int(x) for x in a.color.split(",")],
+            "brightness": a.brightness,
+            "value": a.value,
+            "ttl": a.ttl,
+        }
     elif a.cmd == "release":
         req = {"release": a.source}
     else:

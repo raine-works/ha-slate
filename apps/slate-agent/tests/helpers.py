@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-import ssl
 from pathlib import Path
+import ssl
 from typing import Any
 
 # Minimal bytes that pass the flatbuffer identifier check ("TFL3" at offset 4).
@@ -15,9 +15,18 @@ WAKE = b"\x7f\x7f" * 320  # a chunk the fake engine treats as "wake word spoken"
 
 
 def micro_config(phrase: str) -> dict[str, Any]:
-    return {"type": "micro", "wake_word": phrase, "trained_languages": ["en"], "version": 2,
-            "micro": {"probability_cutoff": 0.97, "sliding_window_size": 5,
-                      "feature_step_size": 10, "tensor_arena_size": 30000}}
+    return {
+        "type": "micro",
+        "wake_word": phrase,
+        "trained_languages": ["en"],
+        "version": 2,
+        "micro": {
+            "probability_cutoff": 0.97,
+            "sliding_window_size": 5,
+            "feature_step_size": 10,
+            "tensor_arena_size": 30000,
+        },
+    }
 
 
 class FakeEngine:
@@ -27,6 +36,7 @@ class FakeEngine:
 
     def process(self, chunk):
         from slate_agent.wakeword import Detection
+
         if chunk == WAKE and self.models:
             return Detection(self.models[0].id, self.models[0].wake_word, 0.99)
         return None

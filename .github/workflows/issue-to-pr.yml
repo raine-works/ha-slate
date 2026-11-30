@@ -31,4 +31,4 @@ jobs:
     secrets: inherit
     # The commands Claude may run: the checks in ci.yml (and regenerating their pinned requirements).
     with:
-      allowed-commands: Bash(pip install -r requirements-test.txt),Bash(pip install -r apps/slate-agent/requirements-test.txt),Bash(pip install -r apps/slate-lightd/requirements-test.txt),Bash(pytest:*),Bash(python -m pytest:*),Bash(shellcheck:*),Bash(uv pip compile:*)
+      allowed-commands: Bash(pip install -r requirements-test.txt),Bash(pip install -r apps/slate-agent/requirements-test.txt),Bash(pip install -r apps/slate-lightd/requirements-test.txt),Bash(pytest:*),Bash(python -m pytest:*),Bash(ruff check:*),Bash(ruff format:*),Bash(shellcheck:*),Bash(uv pip compile:*)

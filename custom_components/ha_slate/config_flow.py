@@ -8,20 +8,24 @@ first 15 minutes after power-on while it is unpaired.
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Mapping
+import logging
 from typing import Any
-
-import probatio
 
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+import probatio
 
 from .client import SlateAuthError, SlateClient, SlateConnectionError, async_fetch_fingerprint
 from .const import (
-    CONF_DEVICE_ID, CONF_FINGERPRINT, CONF_PAIRING_CODE, CONF_TOKEN, DEFAULT_PORT, DOMAIN,
+    CONF_DEVICE_ID,
+    CONF_FINGERPRINT,
+    CONF_PAIRING_CODE,
+    CONF_TOKEN,
+    DEFAULT_PORT,
+    DOMAIN,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -70,10 +74,12 @@ class SlateConfigFlow(ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(self._hello["device_id"])
                 self._abort_if_unique_id_configured(updates={CONF_HOST: self._host, CONF_PORT: self._port})
                 return await self.async_step_pair()
-        schema = probatio.Schema({
-            probatio.Required(CONF_HOST, default=self._host or ""): str,
-            probatio.Required(CONF_PORT, default=self._port): int,
-        })
+        schema = probatio.Schema(
+            {
+                probatio.Required(CONF_HOST, default=self._host or ""): str,
+                probatio.Required(CONF_PORT, default=self._port): int,
+            }
+        )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
     async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> ConfigFlowResult:
@@ -81,8 +87,9 @@ class SlateConfigFlow(ConfigFlow, domain=DOMAIN):
         if not device_id:
             return self.async_abort(reason="invalid_discovery")
         await self.async_set_unique_id(device_id)
-        self._abort_if_unique_id_configured(updates={CONF_HOST: discovery_info.host,
-                                                     CONF_PORT: discovery_info.port or DEFAULT_PORT})
+        self._abort_if_unique_id_configured(
+            updates={CONF_HOST: discovery_info.host, CONF_PORT: discovery_info.port or DEFAULT_PORT}
+        )
         self._host, self._port = discovery_info.host, discovery_info.port or DEFAULT_PORT
         name = discovery_info.properties.get("name") or f"HA Slate {device_id[-6:]}"
         self.context["title_placeholders"] = {"name": name}
@@ -90,8 +97,9 @@ class SlateConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_zeroconf_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is None:
-            return self.async_show_form(step_id="zeroconf_confirm",
-                                        description_placeholders=self.context["title_placeholders"])
+            return self.async_show_form(
+                step_id="zeroconf_confirm", description_placeholders=self.context["title_placeholders"]
+            )
         try:
             await self._probe()
         except SlateConnectionError:
@@ -125,8 +133,13 @@ class SlateConfigFlow(ConfigFlow, domain=DOMAIN):
             except SlateConnectionError:
                 errors["base"] = "cannot_connect"
             else:
-                data = {CONF_HOST: self._host, CONF_PORT: self._port, CONF_FINGERPRINT: self._fingerprint,
-                        CONF_TOKEN: result["token"], CONF_DEVICE_ID: self._hello["device_id"]}
+                data = {
+                    CONF_HOST: self._host,
+                    CONF_PORT: self._port,
+                    CONF_FINGERPRINT: self._fingerprint,
+                    CONF_TOKEN: result["token"],
+                    CONF_DEVICE_ID: self._hello["device_id"],
+                }
                 if self.source == SOURCE_REAUTH:
                     return self.async_update_reload_and_abort(self._get_reauth_entry(), data=data)
                 return self.async_create_entry(title=self._hello.get("name") or "HA Slate", data=data)
@@ -134,7 +147,11 @@ class SlateConfigFlow(ConfigFlow, domain=DOMAIN):
                 await client.close()
         schema = probatio.Schema({probatio.Optional(CONF_PAIRING_CODE): str})
         return self.async_show_form(
-            step_id="pair", data_schema=schema, errors=errors,
-            description_placeholders={"name": self._hello.get("name", "HA Slate"),
-                                      "fingerprint": (self._fingerprint or "")[:16]},
+            step_id="pair",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={
+                "name": self._hello.get("name", "HA Slate"),
+                "fingerprint": (self._fingerprint or "")[:16],
+            },
         )

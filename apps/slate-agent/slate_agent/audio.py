@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import array
 import asyncio
+from collections.abc import AsyncIterator
 import logging
 import math
 import sys
 from typing import Protocol
-from collections.abc import AsyncIterator
 
 from .protocol import MIC_RATE
 
@@ -65,12 +65,23 @@ class PwCatSource:
 
     async def chunks(self) -> AsyncIterator[bytes]:
         """Start pw-cat and yield its chunks; ends (with a warning) when pw-cat exits, and stops it on exit."""
-        args = ["pw-cat", "--record", "--rate", str(MIC_RATE), "--channels", "1",
-                "--format", "s16", "--latency", "20ms"]
+        args = [
+            "pw-cat",
+            "--record",
+            "--rate",
+            str(MIC_RATE),
+            "--channels",
+            "1",
+            "--format",
+            "s16",
+            "--latency",
+            "20ms",
+        ]
         if self.target:
             args += ["--target", self.target]
         self.proc = await asyncio.create_subprocess_exec(
-            *args, "-", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            *args, "-", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+        )
         assert self.proc.stdout is not None
         try:
             while True:
@@ -100,12 +111,25 @@ class PwCatPlayer:
         """Start pw-cat for the stream; raises ``KeyError`` for a width other than 1, 2 or 4 bytes."""
         await self.abort()
         fmt = {1: "u8", 2: "s16", 4: "s32"}[width]
-        args = ["pw-cat", "--playback", "--rate", str(rate), "--channels", str(channels),
-                "--format", fmt, "--volume", f"{volume:.3f}", "--media-role", "Assistant"]
+        args = [
+            "pw-cat",
+            "--playback",
+            "--rate",
+            str(rate),
+            "--channels",
+            str(channels),
+            "--format",
+            fmt,
+            "--volume",
+            f"{volume:.3f}",
+            "--media-role",
+            "Assistant",
+        ]
         if self.target:
             args += ["--target", self.target]
         self.proc = await asyncio.create_subprocess_exec(
-            *args, "-", stdin=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            *args, "-", stdin=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+        )
 
     async def write(self, pcm: bytes) -> None:
         """Write PCM to pw-cat, waiting while its pipe is full; dropped if no stream is open."""
@@ -169,9 +193,11 @@ class QueueSource:
 
 def chime(kind: str = "wake", rate: int = 22050) -> bytes:
     """Short synthesized earcons so the image ships no audio assets."""
-    notes = {"wake": [(880.0, 0.07), (1318.5, 0.11)],
-             "error": [(392.0, 0.12), (261.6, 0.18)],
-             "done": [(1318.5, 0.06), (880.0, 0.09)]}[kind]
+    notes = {
+        "wake": [(880.0, 0.07), (1318.5, 0.11)],
+        "error": [(392.0, 0.12), (261.6, 0.18)],
+        "done": [(1318.5, 0.06), (880.0, 0.09)],
+    }[kind]
     out = array.array("h")
     for freq, dur in notes:
         n = int(rate * dur)
