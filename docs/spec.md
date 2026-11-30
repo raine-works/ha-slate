@@ -866,6 +866,7 @@ integration refuses to talk to a panel with a different version, and HA shows it
 # Agent (real TFLite engines; espeak-ng enables the synthetic-speech detection test)
 cd apps/slate-agent && python3.12 -m venv .venv && .venv/bin/pip install -r requirements-test.txt
 .venv/bin/pytest -q
+.venv/bin/ruff check . && .venv/bin/ruff format --check .   # lint and format, as in CI (likewise in lightd)
 .venv/bin/python -m slate_agent --state-dir /tmp/agent --no-audio --no-zeroconf --debug   # pair from a dev HA
 
 # lightd
@@ -875,6 +876,7 @@ cd apps/slate-lightd && python3.12 -m venv .venv && .venv/bin/pip install -r req
 # HA integration (Python 3.14; runs the real agent in-process over TLS)
 uv venv -p 3.14.10 .ha && uv pip install -p .ha/bin/python -r requirements-test.txt
 .ha/bin/python -m pytest -q tests/ha_slate
+.ha/bin/ruff check custom_components tests scripts && .ha/bin/ruff format --check custom_components tests scripts
 ```
 
 ---

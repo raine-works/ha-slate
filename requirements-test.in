@@ -7,3 +7,4 @@ mutagen
 pymicro-vad
 pyspeex-noise
 gazetteer-matcher
+ruff==0.17.6

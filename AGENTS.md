@@ -35,6 +35,10 @@ The `ci` workflow runs everything below except validate and image builds. On a h
   (Python 3.12; `espeak-ng` installed enables the real wake word detection test).
 - **integration:** `pip install -r requirements-test.txt`, then `pytest -q tests/ha_slate`, from the root, on
   Python 3.14.
+- **format and lint:** `ruff check .` and `ruff format --check .` in each app, and
+  `ruff check custom_components tests scripts` and `ruff format --check custom_components tests scripts` from the
+  root (`ruff format` to fix). Ruff is pinned in each `requirements-test.in` and set up in each app's
+  `pyproject.toml` (Python 3.12) and the root `ruff.toml` (Python 3.14).
 - **test dependencies** are pinned in each `requirements-test.txt`, compiled with `uv pip compile` from the
   `requirements-test.in` beside it (the file's header has the command): change the `.in` and recompile.
 - **validate:** the `Validate` workflow runs hassfest and HACS validation on the integration.

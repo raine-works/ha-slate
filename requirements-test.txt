@@ -413,6 +413,8 @@ respx==0.23.1
     # via pytest-homeassistant-custom-component
 rich==15.0.0
     # via pytest-codspeed
+ruff==0.17.6
+    # via -r requirements-test.in
 s3transfer==0.19.3
     # via boto3
 securetar==2026.4.1
