@@ -58,6 +58,13 @@ class LightController:
             backlight.apply(self.state["display"])
 
     def set_light(self, target: str, changes: dict[str, Any]) -> dict[str, Any]:
+        """Apply ``changes`` to the ``"edge"`` bar or the ``"display"`` backlight and persist them.
+
+        Only the target's known keys are taken from ``changes`` (``EDGE_DEFAULT`` or
+        ``DISPLAY_DEFAULT``); others are ignored. Returns the target's full new state.
+        Raises ``ValueError`` for another target, or for ``"display"`` on a device
+        without a backlight.
+        """
         if target == "edge":
             current = self.state["edge"]
             current.update({k: v for k, v in changes.items() if k in EDGE_DEFAULT})
@@ -74,6 +81,7 @@ class LightController:
         return current
 
     def lights(self) -> dict[str, Any]:
+        """Return the user light state by target: ``"edge"``, and ``"display"`` when there's a backlight."""
         return {k: v for k, v in self.state.items() if k in ("edge", "display")}
 
 
