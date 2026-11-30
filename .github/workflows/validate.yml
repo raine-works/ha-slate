@@ -22,7 +22,7 @@ jobs:
       - name: Hassfest
         # home-assistant/actions/hassfest only runs this image (untagged, so latest): pin the image itself. Image pins
         # (image-pins.yml) moves the digest on weekly, by pull request
-        uses: docker://ghcr.io/home-assistant/hassfest@sha256:d5269221a05a4b744f2bf88d22af9449f8c490bbc54c9097a9c53cd9cfc76bfe # latest, 2026-11-23
+        uses: docker://ghcr.io/home-assistant/hassfest@sha256:83464e98ea3337974103c7db2431c070e6d7f774b78eb0cf86e8a14edb1e9fac # latest, 2026-11-30
   hacs:
     runs-on: ubuntu-latest
     steps:
