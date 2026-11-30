@@ -13,10 +13,10 @@ import tomllib
 from typing import Any
 
 from . import backends, control
+from .bridge import VoiceBridge
 from .color import from_bytes
 from .display import Backlight, find_backlight
 from .engine import Engine
-from .bridge import VoiceBridge
 from .power import PowerBudget
 
 _LOG = logging.getLogger("slate_lightd")
@@ -138,7 +138,9 @@ def main() -> None:
     p.add_argument("--backend", help="override [bar].backend (console, null, ws2812-spi, sysfs)")
     p.add_argument("--debug", action="store_true")
     args = p.parse_args()
-    logging.basicConfig(level=logging.DEBUG if args.debug else logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=logging.DEBUG if args.debug else logging.INFO, format="%(levelname)s %(name)s: %(message)s"
+    )
     cfg = load_config(args.config)
     if args.backend:
         cfg["bar"]["backend"] = args.backend

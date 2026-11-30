@@ -40,7 +40,7 @@ class Backlight:
         """Switch the backlight on at ``level`` (0..1, clamped) or off. Raises ``OSError`` on a write failure."""
         # Perceptual curve: backlight PWM is linear in light output, eyes are not.
         level = max(self.min_level, min(1.0, level)) if on else 0.0
-        raw = round((level ** 2.2) * self.max)
+        raw = round((level**2.2) * self.max)
         if on and raw == 0:
             raw = 1
         with open(os.path.join(self.path, "brightness"), "w") as f:

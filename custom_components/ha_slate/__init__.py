@@ -48,8 +48,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 raise HomeAssistantError(f"{entry.title}: {err}") from err
         return results
 
-    hass.services.async_register(DOMAIN, SERVICE_SYNC_WAKE_WORDS, _sync,
-                                 supports_response=SupportsResponse.OPTIONAL)
+    hass.services.async_register(DOMAIN, SERVICE_SYNC_WAKE_WORDS, _sync, supports_response=SupportsResponse.OPTIONAL)
     return True
 
 
@@ -88,8 +87,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: SlateConfigEntry) -> No
     from .client import SlateClient
     from .const import CONF_FINGERPRINT, CONF_TOKEN
 
-    client = SlateClient(async_get_clientsession(hass), entry.data[CONF_HOST], entry.data[CONF_PORT],
-                         entry.data[CONF_FINGERPRINT])
+    client = SlateClient(
+        async_get_clientsession(hass), entry.data[CONF_HOST], entry.data[CONF_PORT], entry.data[CONF_FINGERPRINT]
+    )
     try:
         await client.connect(entry.data[CONF_TOKEN])
         await client.request({"type": "unpair"}, timeout=5)

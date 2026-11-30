@@ -8,10 +8,10 @@ from slate_lightd import control
 from slate_lightd.backends.null import NullBackend
 from slate_lightd.backends.sysfs import SysfsLedBackend
 from slate_lightd.backends.ws2812_spi import RESET_BYTES, encode
-from slate_lightd.effects import EFFECTS
-from slate_lightd.engine import Engine
 from slate_lightd.bridge import VoiceBridge
 from slate_lightd.control import LightController
+from slate_lightd.effects import EFFECTS
+from slate_lightd.engine import Engine
 from slate_lightd.power import PowerBudget
 
 
@@ -20,6 +20,7 @@ def make_engine(n=8, budget=None):
 
 
 # --- WS2812 SPI encoding ------------------------------------------------------
+
 
 def test_ws2812_bit_patterns():
     buf = encode([(0x00, 0xFF, 0x80)], "GRB")
@@ -35,6 +36,7 @@ def test_ws2812_reset_is_long_enough_at_3_2mhz():
 
 
 # --- power limiter ------------------------------------------------------------
+
 
 def test_power_limit_scales_full_white():
     b = PowerBudget(max_current_ma=600, ma_per_channel=20, quiescent_ma_per_led=1)
@@ -52,6 +54,7 @@ def test_power_limit_passthrough_when_under_budget():
 
 # --- effects ------------------------------------------------------------------
 
+
 @pytest.mark.parametrize("name", sorted(EFFECTS))
 @pytest.mark.parametrize("n", [1, 2, 7, 48])
 def test_effects_in_range(name, n):
@@ -67,6 +70,7 @@ def test_progress_fraction():
 
 
 # --- engine priorities --------------------------------------------------------
+
 
 def test_priority_and_release_reveals_lower_claim():
     e = make_engine()
@@ -85,6 +89,7 @@ def test_ttl_expiry():
 
 
 # --- LVA event mapping --------------------------------------------------------
+
 
 def test_voice_pipeline_sequence():
     e = make_engine()
@@ -138,6 +143,7 @@ def test_user_light_mapping():
 
 # --- sysfs backend against a fake LED class tree ------------------------------
 
+
 def test_sysfs_multicolor(tmp_path):
     led = tmp_path / "edge:rgb:0"
     led.mkdir()
@@ -152,6 +158,7 @@ def test_sysfs_multicolor(tmp_path):
 
 
 # --- control socket + LVA client end-to-end -----------------------------------
+
 
 def test_control_socket_roundtrip(tmp_path):
     async def go():
@@ -185,10 +192,25 @@ def test_controller_lights_and_persistence():
     e = make_engine()
     saved = []
     bl = FakeBacklight()
-    ctl = LightController(e, VoiceBridge(e, (0.0, 0.4, 1.0)), bl, {}, lambda st: saved.append(json.loads(json.dumps(st))))
+    ctl = LightController(
+        e, VoiceBridge(e, (0.0, 0.4, 1.0)), bl, {}, lambda st: saved.append(json.loads(json.dumps(st)))
+    )
     assert e.active() is None  # default edge state is off
-    resp = control.apply(e, {"light": {"target": "edge", "state": True, "red": 1.0, "green": 0.0, "blue": 0.0,
-                                       "brightness": 0.5, "effect": "Scan"}}, ctl)
+    resp = control.apply(
+        e,
+        {
+            "light": {
+                "target": "edge",
+                "state": True,
+                "red": 1.0,
+                "green": 0.0,
+                "blue": 0.0,
+                "brightness": 0.5,
+                "effect": "Scan",
+            }
+        },
+        ctl,
+    )
     assert resp["state"]["effect"] == "Scan"
     assert (e.active().source, e.active().effect) == ("user", "scan")
     control.apply(e, {"light": {"target": "display", "brightness": 0.3}}, ctl)
@@ -206,9 +228,16 @@ def test_controller_lights_and_persistence():
 def test_controller_restores_persisted_state():
     e = make_engine()
     bl = FakeBacklight()
-    LightController(e, VoiceBridge(e, (0.0, 0.4, 1.0)), bl,
-                    {"edge": {"state": True, "effect": "Pulse", "brightness": 1.0, "red": 0, "green": 1, "blue": 0},
-                     "display": {"state": True, "brightness": 0.2}}, lambda st: None)
+    LightController(
+        e,
+        VoiceBridge(e, (0.0, 0.4, 1.0)),
+        bl,
+        {
+            "edge": {"state": True, "effect": "Pulse", "brightness": 1.0, "red": 0, "green": 1, "blue": 0},
+            "display": {"state": True, "brightness": 0.2},
+        },
+        lambda st: None,
+    )
     assert e.active().effect == "pulse"
     assert bl.applied == [{"state": True, "brightness": 0.2}]
 

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from collections.abc import Callable
+import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -51,7 +51,8 @@ class SlateDevice:
         """Initial connect during setup (raises so HA can retry / reauth)."""
         await self._connect()
         self._task = self.entry.async_create_background_task(
-            self.hass, self._run(), f"ha_slate {self.device_id} connection")
+            self.hass, self._run(), f"ha_slate {self.device_id} connection"
+        )
 
     async def async_stop(self) -> None:
         """Stop reconnecting and close the connection."""
@@ -65,8 +66,12 @@ class SlateDevice:
         self._disconnected.clear()
         client = SlateClient(
             async_get_clientsession(self.hass),
-            self.entry.data[CONF_HOST], self.entry.data[CONF_PORT], self.entry.data[CONF_FINGERPRINT],
-            on_message=self._on_message, on_binary=self._on_binary, on_disconnect=self._on_disconnect,
+            self.entry.data[CONF_HOST],
+            self.entry.data[CONF_PORT],
+            self.entry.data[CONF_FINGERPRINT],
+            on_message=self._on_message,
+            on_binary=self._on_binary,
+            on_disconnect=self._on_disconnect,
             heartbeat=20,  # detect a dead panel (PoE unplugged) within ~40 s
         )
         await client.connect(self.entry.data[CONF_TOKEN])
@@ -167,19 +172,28 @@ class SlateDevice:
         """Make the panel's custom models exactly match HA's custom_wake_words folder."""
         client = self._require()
         library = await wake_words.async_scan(self.hass)
-        result = await client.request({"type": "wake-word-sync",
-                                       "models": [{"id": w.id, "sha256": w.sha256} for w in library.values()]})
+        result = await client.request(
+            {"type": "wake-word-sync", "models": [{"id": w.id, "sha256": w.sha256} for w in library.values()]}
+        )
         uploaded: list[str] = []
         for wid in result.get("missing", []):
             ww = library[wid]
             data = await self.hass.async_add_executor_job(ww.model_path.read_bytes)
-            await client.request({"type": "wake-word-upload", "wake_word_id": ww.id, "sha256": ww.sha256,
-                                  "size": len(data), "config": ww.config})
+            await client.request(
+                {
+                    "type": "wake-word-upload",
+                    "wake_word_id": ww.id,
+                    "sha256": ww.sha256,
+                    "size": len(data),
+                    "config": ww.config,
+                }
+            )
             for i in range(0, len(data), UPLOAD_CHUNK_BYTES):
-                await client.send_binary(CH_FILE, data[i:i + UPLOAD_CHUNK_BYTES])
+                await client.send_binary(CH_FILE, data[i : i + UPLOAD_CHUNK_BYTES])
             await client.request({"type": "wake-word-upload-end", "wake_word_id": ww.id}, timeout=60)
             uploaded.append(wid)
         if uploaded or result.get("removed"):
-            _LOGGER.info("Wake words synced to %s: uploaded %s, removed %s",
-                         self.device_id, uploaded, result.get("removed", []))
+            _LOGGER.info(
+                "Wake words synced to %s: uploaded %s, removed %s", self.device_id, uploaded, result.get("removed", [])
+            )
         return {"uploaded": uploaded, "removed": list(result.get("removed", []))}

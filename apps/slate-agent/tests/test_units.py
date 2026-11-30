@@ -1,10 +1,10 @@
 import array
 import hashlib
 import json
+from pathlib import Path
 import shutil
 import subprocess
 import wave
-from pathlib import Path
 
 import pytest
 
@@ -12,13 +12,19 @@ from slate_agent import protocol
 from slate_agent.security import Pairing, ensure_certificate
 from slate_agent.settings import Settings, SettingsStore
 from slate_agent.wakeword import (
-    MAX_ACTIVE, TYPE_MICRO, TYPE_OWW, WakeWordEngine, WakeWordError, WakeWordModel, WakeWordStore,
+    MAX_ACTIVE,
+    TYPE_MICRO,
+    TYPE_OWW,
+    WakeWordEngine,
+    WakeWordError,
+    WakeWordModel,
+    WakeWordStore,
 )
 
 from .helpers import FAKE_TFLITE, micro_config
 
-
 # --- protocol / security -------------------------------------------------------
+
 
 def test_hmac_proof_roundtrip():
     nonce = "00112233445566778899aabbccddeeff"
@@ -64,6 +70,7 @@ def test_certificate_is_stable(tmp_path):
 
 # --- settings ------------------------------------------------------------------
 
+
 def test_settings_validation_and_persistence(tmp_path):
     s = Settings()
     assert s.update({"volume": 3, "muted": 1}) == {"volume": 1.0, "muted": True}
@@ -79,6 +86,7 @@ def test_settings_validation_and_persistence(tmp_path):
 
 
 # --- wake word store -----------------------------------------------------------
+
 
 def test_builtin_models_present():
     models = WakeWordStore(Path("/nonexistent")).models()
@@ -106,14 +114,17 @@ def test_install_openwakeword_config(tmp_path):
     assert (m.type, m.probability_cutoff) == (TYPE_OWW, 0.6)
 
 
-@pytest.mark.parametrize("model_id,config,data,sha,error", [
-    ("Bad Id", micro_config("x"), FAKE_TFLITE, None, "invalid wake word id"),
-    ("ok", micro_config("x"), FAKE_TFLITE, "0" * 64, "sha256 mismatch"),
-    ("ok", micro_config("x"), b"not a model at all", None, "TensorFlow Lite"),
-    ("ok", {"type": "micro", "wake_word": "x", "micro": {}}, FAKE_TFLITE, None, "probability_cutoff"),
-    ("ok", {"type": "porcupine", "wake_word": "x"}, FAKE_TFLITE, None, "unsupported"),
-    ("ok", {"type": "micro", "micro": {"probability_cutoff": 0.9}}, FAKE_TFLITE, None, "wake_word"),
-])
+@pytest.mark.parametrize(
+    "model_id,config,data,sha,error",
+    [
+        ("Bad Id", micro_config("x"), FAKE_TFLITE, None, "invalid wake word id"),
+        ("ok", micro_config("x"), FAKE_TFLITE, "0" * 64, "sha256 mismatch"),
+        ("ok", micro_config("x"), b"not a model at all", None, "TensorFlow Lite"),
+        ("ok", {"type": "micro", "wake_word": "x", "micro": {}}, FAKE_TFLITE, None, "probability_cutoff"),
+        ("ok", {"type": "porcupine", "wake_word": "x"}, FAKE_TFLITE, None, "unsupported"),
+        ("ok", {"type": "micro", "micro": {"probability_cutoff": 0.9}}, FAKE_TFLITE, None, "wake_word"),
+    ],
+)
 def test_install_rejects(tmp_path, model_id, config, data, sha, error):
     store = WakeWordStore(tmp_path, builtin_dirs=[])
     with pytest.raises(WakeWordError, match=error):
@@ -122,6 +133,7 @@ def test_install_rejects(tmp_path, model_id, config, data, sha, error):
 
 
 # --- engine thresholds (fake runner) -------------------------------------------
+
 
 class ScriptedRunner:
     def __init__(self, script):
@@ -141,8 +153,9 @@ def _model(mid, cutoff):
 def test_engine_threshold_refractory_and_best_match():
     t = [100.0]
     script = [[("a", 0.5)], [("a", 0.95), ("b", 0.99)], [("a", 0.99)]]
-    eng = WakeWordEngine([_model("a", 0.9), _model("b", 0.9)], runner_factory=lambda m: ScriptedRunner(script),
-                         clock=lambda: t[0])
+    eng = WakeWordEngine(
+        [_model("a", 0.9), _model("b", 0.9)], runner_factory=lambda m: ScriptedRunner(script), clock=lambda: t[0]
+    )
     assert eng.process(b"") is None
     det = eng.process(b"")
     assert det.id == "b" and det.wake_word == "B"
@@ -166,6 +179,7 @@ def test_engine_max_active():
 
 # --- real TFLite engines on synthesized speech ---------------------------------
 
+
 def _espeak_16k(phrase: str, tmp_path: Path) -> bytes:
     wav = tmp_path / "s.wav"
     subprocess.run(["espeak-ng", "-v", "en-us", "-s", "130", "-w", str(wav), phrase], check=True)
@@ -183,5 +197,5 @@ def test_real_microwakeword_detection(tmp_path, phrase, expected):
     models = WakeWordStore(Path("/nonexistent")).models()
     eng = WakeWordEngine([models["okay_nabu"], models["hey_jarvis_oww"]], "default")
     pcm = _espeak_16k(phrase, tmp_path)
-    hits = [d.id for i in range(0, len(pcm), 640) if (d := eng.process(pcm[i:i + 640]))]
+    hits = [d.id for i in range(0, len(pcm), 640) if (d := eng.process(pcm[i : i + 640]))]
     assert hits == ([expected] if expected else [])

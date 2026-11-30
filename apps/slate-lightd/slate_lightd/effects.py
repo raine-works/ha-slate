@@ -9,8 +9,8 @@ animation to leak state between voice-pipeline phases.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable
+import math
 
 from .color import BLACK, RGB, Frame, clamp, scale
 

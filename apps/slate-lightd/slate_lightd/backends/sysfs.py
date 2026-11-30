@@ -56,5 +56,5 @@ class SysfsLedBackend(Backend):
 
     def write(self, frame: list[tuple[int, int, int]]) -> None:
         """Set each LED from ``frame`` (0–255 RGB), skipping unchanged ones; raises ``OSError`` on a failed write."""
-        for led, rgb in zip(self.leds, frame):
+        for led, rgb in zip(self.leds, frame, strict=False):
             led.set(rgb)

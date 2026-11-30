@@ -14,8 +14,9 @@ from .device import SlateDevice
 from .entity import SlateEntity
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SlateConfigEntry,
-                            async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant, entry: SlateConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
     """Add the dashboard URL text entity."""
     async_add_entities([SlateKioskUrl(entry.runtime_data)])
 

@@ -4,28 +4,31 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sys
 from pathlib import Path
+import sys
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "apps" / "slate-agent"))
 
-import websockets  # noqa: E402
-
 from slate_agent.agent import Agent, AgentPaths  # noqa: E402
 from slate_agent.audio import NullPlayer, QueueSource  # noqa: E402
 from slate_agent.security import Pairing, ensure_certificate, server_ssl_context  # noqa: E402
 from slate_agent.wakeword import Detection, WakeWordStore  # noqa: E402
+import websockets  # noqa: E402
 
 FAKE_TFLITE = b"\x1c\x00\x00\x00TFL3" + bytes(64)
 WAKE = b"\x7f\x7f" * 320
 
 
 def micro_config(phrase: str) -> dict:
-    return {"type": "micro", "wake_word": phrase, "trained_languages": ["en"],
-            "micro": {"probability_cutoff": 0.97, "sliding_window_size": 5}}
+    return {
+        "type": "micro",
+        "wake_word": phrase,
+        "trained_languages": ["en"],
+        "micro": {"probability_cutoff": 0.97, "sliding_window_size": 5},
+    }
 
 
 class FakeEngine:
@@ -41,9 +44,10 @@ class FakeEngine:
 class FakeLightd:
     def __init__(self):
         self.events: list[str] = []
-        self.state = {"edge": {"state": False, "brightness": 1.0, "red": 1.0, "green": 1.0, "blue": 1.0,
-                               "effect": "None"},
-                      "display": {"state": True, "brightness": 1.0}}
+        self.state = {
+            "edge": {"state": False, "brightness": 1.0, "red": 1.0, "green": 1.0, "blue": 1.0, "effect": "None"},
+            "display": {"state": True, "brightness": 1.0},
+        }
 
     async def voice_event(self, event, data=None):
         self.events.append(event)
@@ -76,10 +80,14 @@ class AgentRig:
         (tmp_path / "run").mkdir()
         self.agent = Agent(
             paths=AgentPaths(tmp_path / "state", tmp_path / "kiosk.env", tmp_path / "run"),
-            device_id="02aabbccddee", name="Kitchen Slate",
+            device_id="02aabbccddee",
+            name="Kitchen Slate",
             store=WakeWordStore(tmp_path / "state" / "wakewords", builtin_dirs=[(builtin, "micro")]),
             pairing=Pairing(tmp_path / "state" / "token", code_file, window_s=600),
-            source_factory=self._source, player=self.player, lightd=self.lightd, engine_factory=FakeEngine,
+            source_factory=self._source,
+            player=self.player,
+            lightd=self.lightd,
+            engine_factory=FakeEngine,
         )
 
     def _source(self):
@@ -89,8 +97,9 @@ class AgentRig:
     async def start(self) -> None:
         cert, key, self.fingerprint = ensure_certificate(self.tmp / "state", "test")
         await self.agent.start()
-        self.server = await websockets.serve(self.agent.handle_connection, "127.0.0.1", 0,
-                                             ssl=server_ssl_context(cert, key))
+        self.server = await websockets.serve(
+            self.agent.handle_connection, "127.0.0.1", 0, ssl=server_ssl_context(cert, key)
+        )
         self.port = self.server.sockets[0].getsockname()[1]
 
     async def stop(self) -> None:
@@ -118,6 +127,7 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 async def core_components(hass):
     """conversation (via assist_pipeline) needs the core component's exposed entities."""
     from homeassistant.setup import async_setup_component
+
     assert await async_setup_component(hass, "homeassistant", {})
 
 

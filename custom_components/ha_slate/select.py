@@ -14,16 +14,19 @@ from .device import SlateDevice
 from .entity import SlateEntity
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SlateConfigEntry,
-                            async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant, entry: SlateConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
     """Add the pipeline, VAD sensitivity and wake word sensitivity and location selects."""
     device = entry.runtime_data
-    async_add_entities([
-        SlatePipelineSelect(hass, device),
-        SlateVadSensitivitySelect(hass, device),
-        SlateSettingSelect(device, "wake_word_sensitivity", ["default", "more_sensitive", "less_sensitive"]),
-        SlateSettingSelect(device, "wake_word_location", ["device", "home_assistant"]),
-    ])
+    async_add_entities(
+        [
+            SlatePipelineSelect(hass, device),
+            SlateVadSensitivitySelect(hass, device),
+            SlateSettingSelect(device, "wake_word_sensitivity", ["default", "more_sensitive", "less_sensitive"]),
+            SlateSettingSelect(device, "wake_word_location", ["device", "home_assistant"]),
+        ]
+    )
 
 
 class SlatePipelineSelect(SlateEntity, AssistPipelineSelect):

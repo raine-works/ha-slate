@@ -5,13 +5,12 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import patch
 
-import pytest
-
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ha_slate.client import SlateAuthError, SlateClient, SlateConnectionError
@@ -28,9 +27,18 @@ WRONG_FINGERPRINT = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b785
 
 
 def _entry(hass: HomeAssistant, rig, token: str, fingerprint: str) -> MockConfigEntry:
-    entry = MockConfigEntry(domain=DOMAIN, unique_id="02aabbccddee", title="Kitchen Slate", data={
-        CONF_HOST: "127.0.0.1", CONF_PORT: rig.port, CONF_FINGERPRINT: fingerprint,
-        CONF_TOKEN: token, CONF_DEVICE_ID: "02aabbccddee"})
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="02aabbccddee",
+        title="Kitchen Slate",
+        data={
+            CONF_HOST: "127.0.0.1",
+            CONF_PORT: rig.port,
+            CONF_FINGERPRINT: fingerprint,
+            CONF_TOKEN: token,
+            CONF_DEVICE_ID: "02aabbccddee",
+        },
+    )
     entry.add_to_hass(hass)
     return entry
 
@@ -42,8 +50,10 @@ async def _wait(predicate, timeout: float = 3.0) -> None:
 
 
 def _reauth_started(hass: HomeAssistant) -> bool:
-    return any(f["context"]["source"] == config_entries.SOURCE_REAUTH
-               for f in hass.config_entries.flow.async_progress_by_handler(DOMAIN))
+    return any(
+        f["context"]["source"] == config_entries.SOURCE_REAUTH
+        for f in hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    )
 
 
 def _track_dropped(rig) -> list:
@@ -105,7 +115,8 @@ async def test_pairing_refuses_other_protocol_version(hass: HomeAssistant, rig) 
     with patch("slate_agent.agent.PROTOCOL_VERSION", PROTOCOL_VERSION + 1):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_HOST: "127.0.0.1", CONF_PORT: rig.port})
+            result["flow_id"], {CONF_HOST: "127.0.0.1", CONF_PORT: rig.port}
+        )
     assert result["errors"] == {"base": "cannot_connect"}
     assert not rig.agent.pairing.paired
 
@@ -114,8 +125,10 @@ async def test_client_refuses_other_protocol_version(hass: HomeAssistant, rig) -
     token, err = rig.agent.pairing.try_pair(None)
     assert token, err
     client = SlateClient(async_get_clientsession(hass), "127.0.0.1", rig.port, rig.fingerprint)
-    with patch("slate_agent.agent.PROTOCOL_VERSION", PROTOCOL_VERSION + 1), \
-         pytest.raises(SlateConnectionError, match="unsupported device protocol"):
+    with (
+        patch("slate_agent.agent.PROTOCOL_VERSION", PROTOCOL_VERSION + 1),
+        pytest.raises(SlateConnectionError, match="unsupported device protocol"),
+    ):
         await client.connect(token)
     assert not client.connected
     assert rig.agent.session is None

@@ -7,12 +7,12 @@ HA Slate additionally accepts openWakeWord models (``"type": "openWakeWord"``).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import hashlib
 import json
 import logging
-import re
-from dataclasses import dataclass
 from pathlib import Path
+import re
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -60,8 +60,9 @@ def scan(config_dir: Path) -> dict[str, CustomWakeWord]:
         except (OSError, ValueError) as err:
             _LOGGER.warning("Ignoring custom wake word %s: %s", cfg_path.name, err)
             continue
-        found[wid] = CustomWakeWord(wid, config["wake_word"], config, model,
-                                    hashlib.sha256(data).hexdigest(), len(data))
+        found[wid] = CustomWakeWord(
+            wid, config["wake_word"], config, model, hashlib.sha256(data).hexdigest(), len(data)
+        )
     return found
 
 

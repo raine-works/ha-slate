@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import math
 from collections.abc import Iterable, Sequence
+import math
 
 RGB = tuple[float, float, float]
 Frame = list[RGB]
@@ -43,7 +43,4 @@ def to_bytes(frame: Iterable[RGB], lut: Sequence[int]) -> list[tuple[int, int, i
     Channels are clamped to 0..1 first, so an over-bright effect saturates instead of failing.
     """
     top = len(lut) - 1
-    return [
-        (lut[round(clamp(r) * top)], lut[round(clamp(g) * top)], lut[round(clamp(b) * top)])
-        for r, g, b in frame
-    ]
+    return [(lut[round(clamp(r) * top)], lut[round(clamp(g) * top)], lut[round(clamp(b) * top)]) for r, g, b in frame]

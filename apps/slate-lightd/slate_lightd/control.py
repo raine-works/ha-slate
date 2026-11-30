@@ -18,11 +18,11 @@ hooks) can drive the bar and nothing else can.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 import json
 import logging
 import os
 from typing import Any
-from collections.abc import Callable
 
 from .bridge import VoiceBridge
 from .color import from_bytes
@@ -37,8 +37,14 @@ DISPLAY_DEFAULT = {"state": True, "brightness": 1.0}
 class LightController:
     """User-facing light state (persisted) on top of the claim engine."""
 
-    def __init__(self, engine: Engine, bridge: VoiceBridge, backlight: Any | None,
-                 state: dict[str, Any], save: Callable[[dict[str, Any]], None]) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        bridge: VoiceBridge,
+        backlight: Any | None,
+        state: dict[str, Any],
+        save: Callable[[dict[str, Any]], None],
+    ) -> None:
         self.engine = engine
         self.bridge = bridge
         self.backlight = backlight

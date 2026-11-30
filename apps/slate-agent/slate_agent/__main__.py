@@ -6,9 +6,9 @@ import argparse
 import asyncio
 import logging
 import os
+from pathlib import Path
 import signal
 import socket
-from pathlib import Path
 
 from . import __version__, audio
 from .agent import Agent, AgentPaths
@@ -52,8 +52,11 @@ async def run(args: argparse.Namespace) -> None:
 
     player: audio.Player = audio.NullPlayer() if args.no_audio else audio.PwCatPlayer(args.playback_target)
     agent = Agent(
-        paths=AgentPaths(state, Path(args.kiosk_env) if args.kiosk_env else None,
-                         Path(args.runtime_dir) if args.runtime_dir else None),
+        paths=AgentPaths(
+            state,
+            Path(args.kiosk_env) if args.kiosk_env else None,
+            Path(args.runtime_dir) if args.runtime_dir else None,
+        ),
         device_id=dev_id,
         name=name,
         store=WakeWordStore(state / "wakewords"),
@@ -63,8 +66,9 @@ async def run(args: argparse.Namespace) -> None:
         lightd=LightdClient(args.lightd_socket or None),
     )
     await agent.start()
-    server = await websockets.serve(agent.handle_connection, args.host, args.port,
-                                    ssl=server_ssl_context(cert, key), max_size=2 * 1024 * 1024)
+    server = await websockets.serve(
+        agent.handle_connection, args.host, args.port, ssl=server_ssl_context(cert, key), max_size=2 * 1024 * 1024
+    )
     adv = None
     if not args.no_zeroconf:
         adv = Advertiser(name, dev_id, args.port, __version__, pairing.paired)
@@ -95,14 +99,18 @@ def main() -> None:
     p.add_argument("--lightd-socket", default="/run/slate-lightd/control.sock")
     p.add_argument("--kiosk-env", default="/data/agent/kiosk.env")
     p.add_argument("--runtime-dir", default="/run/slate-agent")
-    p.add_argument("--pairing-code-file", default="/boot/slate-pairing-code",
-                   help="factory pairing code (on the boot partition, survives factory reset)")
+    p.add_argument(
+        "--pairing-code-file",
+        default="/boot/slate-pairing-code",
+        help="factory pairing code (on the boot partition, survives factory reset)",
+    )
     p.add_argument("--no-audio", action="store_true", help="no capture/playback (dev host)")
     p.add_argument("--no-zeroconf", action="store_true")
     p.add_argument("--debug", action="store_true")
     args = p.parse_args()
-    logging.basicConfig(level=logging.DEBUG if args.debug else logging.INFO,
-                        format="%(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=logging.DEBUG if args.debug else logging.INFO, format="%(levelname)s %(name)s: %(message)s"
+    )
     asyncio.run(run(args))
 
 

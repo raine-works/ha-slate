@@ -12,12 +12,14 @@ from .device import SlateDevice
 from .entity import SlateEntity
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SlateConfigEntry,
-                            async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant, entry: SlateConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
     """Add the panel's reboot and reload-dashboard buttons."""
     device = entry.runtime_data
-    async_add_entities([SlateButton(device, "reboot", ButtonDeviceClass.RESTART),
-                        SlateButton(device, "reload_kiosk", None)])
+    async_add_entities(
+        [SlateButton(device, "reboot", ButtonDeviceClass.RESTART), SlateButton(device, "reload_kiosk", None)]
+    )
 
 
 class SlateButton(SlateEntity, ButtonEntity):

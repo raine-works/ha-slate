@@ -91,8 +91,9 @@ class VoiceBridge:
             self.engine.release("timer")
             return
         deadline, total = min(live.values())
-        self.engine.claim("timer", "progress", self.accent, brightness=0.5,
-                          value=(deadline - now) / total, restart=False)
+        self.engine.claim(
+            "timer", "progress", self.accent, brightness=0.5, value=(deadline - now) / total, restart=False
+        )
 
     def _muted(self, muted: bool) -> None:
         if muted:

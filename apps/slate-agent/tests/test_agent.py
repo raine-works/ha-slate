@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import itertools
 import json
 
 import pytest
@@ -27,10 +28,13 @@ class Rig:
         (tmp_path / "run").mkdir()
         self.agent = Agent(
             paths=AgentPaths(tmp_path / "state", tmp_path / "kiosk.env", tmp_path / "run"),
-            device_id="aabbccddeeff", name="Test Slate",
+            device_id="aabbccddeeff",
+            name="Test Slate",
             store=WakeWordStore(tmp_path / "state" / "wakewords"),
             pairing=Pairing(tmp_path / "state" / "token", window_s=60),
-            source_factory=self._new_source, player=self.player, lightd=self.lightd,
+            source_factory=self._new_source,
+            player=self.player,
+            lightd=self.lightd,
             engine_factory=FakeEngine,
         )
 
@@ -41,8 +45,9 @@ class Rig:
     async def __aenter__(self):
         cert, key, self.fingerprint = ensure_certificate(self.tmp / "state", "test")
         await self.agent.start()
-        self.server = await websockets.serve(self.agent.handle_connection, "127.0.0.1", 0,
-                                             ssl=server_ssl_context(cert, key))
+        self.server = await websockets.serve(
+            self.agent.handle_connection, "127.0.0.1", 0, ssl=server_ssl_context(cert, key)
+        )
         self.port = self.server.sockets[0].getsockname()[1]
         return self
 
@@ -68,10 +73,13 @@ class Rig:
         await asyncio.sleep(0.05)
 
 
-async def request(ws, msg, rid=[0]):
-    rid[0] += 1
-    await ws.send(json.dumps({**msg, "id": rid[0]}))
-    res, _ = await recv_until(ws, lambda m: isinstance(m, dict) and m.get("type") == "result" and m["id"] == rid[0])
+_request_ids = itertools.count(1)
+
+
+async def request(ws, msg):
+    rid = next(_request_ids)
+    await ws.send(json.dumps({**msg, "id": rid}))
+    res, _ = await recv_until(ws, lambda m: isinstance(m, dict) and m.get("type") == "result" and m["id"] == rid)
     return res
 
 
@@ -120,8 +128,11 @@ async def test_full_voice_turn(tmp_path):
         assert rig.agent.state is VoiceState.WAITING
 
         # HA: TTS streamed as PCM
-        await ws.send(json.dumps({"type": "pipeline-event", "run_id": run["run_id"], "event": "tts-end",
-                                  "data": {"has_audio": True}}))
+        await ws.send(
+            json.dumps(
+                {"type": "pipeline-event", "run_id": run["run_id"], "event": "tts-end", "data": {"has_audio": True}}
+            )
+        )
         await ws.send(json.dumps({"type": "pipeline-event", "run_id": run["run_id"], "event": "run-end"}))
         await ws.send(json.dumps({"type": "audio-start", "purpose": "tts", "rate": 22050, "width": 2, "channels": 1}))
         await ws.send(protocol.frame(protocol.CH_SPK, b"\x10\x00" * 500))
@@ -146,8 +157,16 @@ async def test_start_conversation_and_errors(tmp_path):
         assert res["ok"]
         run, _ = await recv_until(ws, lambda m: isinstance(m, dict) and m.get("type") == "run-pipeline")
         assert run["start_stage"] == "stt" and run["conversation"] is True
-        await ws.send(json.dumps({"type": "pipeline-event", "run_id": run["run_id"], "event": "error",
-                                  "data": {"code": "stt-no-text-recognized"}}))
+        await ws.send(
+            json.dumps(
+                {
+                    "type": "pipeline-event",
+                    "run_id": run["run_id"],
+                    "event": "error",
+                    "data": {"code": "stt-no-text-recognized"},
+                }
+            )
+        )
         await recv_until(ws, lambda m: isinstance(m, dict) and m.get("type") == "audio-end")
         await asyncio.sleep(0.1)
         assert rig.agent.state is VoiceState.IDLE and "pipeline_error" in rig.lightd.events
@@ -176,11 +195,26 @@ async def test_config_mute_volume_lights_kiosk(tmp_path):
     async with Rig(tmp_path) as rig:
         ws, _, _ = await rig.connect()
         await recv_until(ws, lambda m: m.get("type") == "state")
-        res = await request(ws, {"type": "set-config", "settings": {
-            "active_wake_words": ["hey_jarvis", "alexa"], "wake_word_sensitivity": "more_sensitive",
-            "volume": 0.4, "muted": True, "kiosk_url": "http://ha.local:8123/wall"}})
-        assert res["ok"] and set(res["applied"]) == {"active_wake_words", "wake_word_sensitivity", "volume",
-                                                      "muted", "kiosk_url"}
+        res = await request(
+            ws,
+            {
+                "type": "set-config",
+                "settings": {
+                    "active_wake_words": ["hey_jarvis", "alexa"],
+                    "wake_word_sensitivity": "more_sensitive",
+                    "volume": 0.4,
+                    "muted": True,
+                    "kiosk_url": "http://ha.local:8123/wall",
+                },
+            },
+        )
+        assert res["ok"] and set(res["applied"]) == {
+            "active_wake_words",
+            "wake_word_sensitivity",
+            "volume",
+            "muted",
+            "kiosk_url",
+        }
         assert [m.id for m in rig.agent._engine.models] == ["hey_jarvis", "alexa"]
         assert rig.agent._engine.sensitivity == "more_sensitive"
         assert (tmp_path / "kiosk.env").read_text() == "KIOSK_URL=http://ha.local:8123/wall\n"
@@ -191,7 +225,9 @@ async def test_config_mute_volume_lights_kiosk(tmp_path):
 
         bad = await request(ws, {"type": "set-config", "settings": {"active_wake_words": ["nope"]}})
         assert not bad["ok"] and "unknown wake words" in bad["error"]
-        too_many = await request(ws, {"type": "set-config", "settings": {"active_wake_words": ["alexa", "hey_jarvis", "okay_nabu"]}})
+        too_many = await request(
+            ws, {"type": "set-config", "settings": {"active_wake_words": ["alexa", "hey_jarvis", "okay_nabu"]}}
+        )
         assert not too_many["ok"]
 
         res = await request(ws, {"type": "light", "target": "edge", "state": True, "red": 1.0, "effect": "Breathe"})
@@ -213,18 +249,31 @@ async def test_custom_wake_word_upload_sync_and_activate(tmp_path):
 
         res = await request(ws, {"type": "wake-word-sync", "models": [{"id": "hey_slate", "sha256": sha}]})
         assert res["missing"] == ["hey_slate"]
-        assert (await request(ws, {"type": "wake-word-upload", "wake_word_id": "hey_slate", "sha256": sha,
-                                   "size": len(FAKE_TFLITE), "config": micro_config("Hey Slate")}))["ok"]
+        assert (
+            await request(
+                ws,
+                {
+                    "type": "wake-word-upload",
+                    "wake_word_id": "hey_slate",
+                    "sha256": sha,
+                    "size": len(FAKE_TFLITE),
+                    "config": micro_config("Hey Slate"),
+                },
+            )
+        )["ok"]
         for i in range(0, len(FAKE_TFLITE), 16):
-            await ws.send(protocol.frame(protocol.CH_FILE, FAKE_TFLITE[i:i + 16]))
+            await ws.send(protocol.frame(protocol.CH_FILE, FAKE_TFLITE[i : i + 16]))
         res = await request(ws, {"type": "wake-word-upload-end", "wake_word_id": "hey_slate"})
         assert res["ok"] and res["wake_word"]["wake_word"] == "Hey Slate"
         state, _ = await recv_until(ws, lambda m: m.get("type") == "state")
-        assert {"id": "hey_slate", "builtin": False} .items() <= next(
-            w for w in state["wake_words"] if w["id"] == "hey_slate").items()
+        assert {"id": "hey_slate", "builtin": False}.items() <= next(
+            w for w in state["wake_words"] if w["id"] == "hey_slate"
+        ).items()
 
         # Already in sync -> nothing missing
-        assert (await request(ws, {"type": "wake-word-sync", "models": [{"id": "hey_slate", "sha256": sha}]}))["missing"] == []
+        assert (await request(ws, {"type": "wake-word-sync", "models": [{"id": "hey_slate", "sha256": sha}]}))[
+            "missing"
+        ] == []
 
         # Activate the custom model and say it
         assert (await request(ws, {"type": "set-config", "settings": {"active_wake_words": ["hey_slate"]}}))["ok"]
@@ -233,8 +282,16 @@ async def test_custom_wake_word_upload_sync_and_activate(tmp_path):
         assert det["wake_word_phrase"] == "Hey Slate"
 
         # Corrupt upload is rejected and leaves nothing behind
-        await request(ws, {"type": "wake-word-upload", "wake_word_id": "broken", "sha256": sha,
-                           "size": len(FAKE_TFLITE), "config": micro_config("Broken")})
+        await request(
+            ws,
+            {
+                "type": "wake-word-upload",
+                "wake_word_id": "broken",
+                "sha256": sha,
+                "size": len(FAKE_TFLITE),
+                "config": micro_config("Broken"),
+            },
+        )
         await ws.send(protocol.frame(protocol.CH_FILE, b"\x00" * len(FAKE_TFLITE)))
         res = await request(ws, {"type": "wake-word-upload-end", "wake_word_id": "broken"})
         assert not res["ok"] and "sha256" in res["error"]
@@ -262,8 +319,16 @@ async def test_home_assistant_wake_mode_backs_off_after_error(tmp_path):
         await request(ws, {"type": "set-config", "settings": {"wake_word_location": "home_assistant"}})
         await rig.feed(SILENCE)
         run, _ = await recv_until(ws, lambda m: isinstance(m, dict) and m.get("type") == "run-pipeline")
-        await ws.send(json.dumps({"type": "pipeline-event", "run_id": run["run_id"], "event": "error",
-                                  "data": {"code": "wake-engine-missing"}}))
+        await ws.send(
+            json.dumps(
+                {
+                    "type": "pipeline-event",
+                    "run_id": run["run_id"],
+                    "event": "error",
+                    "data": {"code": "wake-engine-missing"},
+                }
+            )
+        )
         await recv_until(ws, lambda m: isinstance(m, dict) and m.get("type") == "audio-end")
         await rig.feed(*[SILENCE] * 20)
         await asyncio.sleep(0.2)
