@@ -36,6 +36,18 @@ class VoiceBridge:
         self.timers: dict[str, tuple[float, float]] = {}  # id -> (deadline, total)
 
     def handle(self, msg: dict[str, Any]) -> None:
+        """Apply one slate-agent voice event, ``{"event": str, "data": dict}``, to the engine.
+
+        Pipeline stages claim ``voice`` (wake word grow, listening solid, thinking scan,
+        speaking pulse in the accent colour), released on ``tts_finished``/``idle``;
+        ``pipeline_error`` flashes ``error`` red; ``disconnected`` (or a ``snapshot`` with
+        ``ha_connected`` false) breathes ``network`` red until ``zeroconf`` connected;
+        ``muted`` claims ``muted``; timers drive the ``timer`` bar and ``timer_ringing``
+        pulses ``alarm`` amber until ``idle``; ``volume_changed`` briefly shows ``media:volume``.
+        Unknown events and a missing ``data`` are ignored. Malformed ``data`` raises: a timer
+        or volume value that isn't a number raises ``ValueError`` (a string) or ``TypeError``
+        (``null``, a list), and a ``data`` that isn't a dict raises ``AttributeError``.
+        """
         ev = msg.get("event")
         data = msg.get("data") or {}
         e = self.engine

@@ -63,6 +63,7 @@ class StateStore:
         self.path = path
 
     def load(self) -> dict[str, Any]:
+        """Return the saved state, or ``{}`` when the file is missing, unreadable or not valid JSON."""
         try:
             with open(self.path) as f:
                 return json.load(f)
@@ -70,6 +71,11 @@ class StateStore:
             return {}
 
     def save(self, state: dict[str, Any]) -> None:
+        """Write ``state`` as JSON, atomically (via a temporary file and rename).
+
+        Creates the directory if needed. On ``OSError`` it logs a warning and returns
+        instead of raising, so a full or read-only disk doesn't stop the lights.
+        """
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             tmp = self.path + ".tmp"

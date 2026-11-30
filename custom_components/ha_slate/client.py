@@ -95,6 +95,7 @@ class SlateClient:
 
     @property
     def connected(self) -> bool:
+        """Whether the WebSocket is open (set by ``connect``, cleared on close or disconnect)."""
         return self._ws is not None and not self._ws.closed
 
     async def connect(
@@ -184,12 +185,24 @@ class SlateClient:
             raise SlateConnectionError(str(err)) from err
 
     async def send_binary(self, channel: int, payload: bytes) -> None:
+        """Send ``payload`` as one binary frame on ``channel`` (a single byte, 0-255, prefixed).
+
+        Raises ``SlateConnectionError`` when not connected, and ``ValueError`` when
+        ``channel`` doesn't fit in a byte.
+        """
         if self._ws is None or self._ws.closed:
             raise SlateConnectionError("not connected")
         async with self._send_lock:
             await self._ws.send_bytes(bytes([channel]) + payload)
 
     async def request(self, msg: dict[str, Any], timeout: float = REQUEST_TIMEOUT) -> dict[str, Any]:
+        """Send ``msg`` with a fresh ``id`` and wait up to ``timeout`` seconds for its ``result``.
+
+        Returns the device's ``result`` message when its ``ok`` is true. Raises
+        ``SlateConnectionError`` when not connected, on a send failure, on the timeout or
+        when the link drops before the reply, and ``SlateError`` (with the device's
+        ``error``) when the reply isn't ``ok``.
+        """
         rid = next(self._ids)
         fut: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
         self._pending[rid] = fut
@@ -206,6 +219,12 @@ class SlateClient:
         return result
 
     async def close(self) -> None:
+        """Close the WebSocket and wait (up to 2 s) for the reader task to finish.
+
+        Safe to call more than once, or when never connected. Pending
+        requests fail with ``SlateConnectionError`` and ``on_disconnect`` is called
+        if the reader was running.
+        """
         ws, self._ws = self._ws, None
         if ws is not None and not ws.closed:
             await ws.close()
