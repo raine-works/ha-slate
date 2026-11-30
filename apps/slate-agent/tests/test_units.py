@@ -1,3 +1,11 @@
+"""Unit tests for the agent's parts on their own, without the TLS server.
+
+They cover the Slate Link proof and pairing (window, codes, lockout, certificate),
+settings validation and persistence, the wake word store (built-ins, install, remove,
+rejected models), the wake word engine's thresholds with a scripted runner, and, when
+``espeak-ng`` is installed, real TFLite detection on synthesized speech.
+"""
+
 import array
 import hashlib
 import json

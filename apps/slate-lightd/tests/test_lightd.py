@@ -1,3 +1,11 @@
+"""Tests for slate-lightd, the edge light bar and backlight daemon.
+
+They cover WS2812 SPI encoding, the power limiter, the effects, the engine's claim
+priorities and expiry, the mapping of voice events to light states, the sysfs LED
+backend against a fake LED class tree, and the control socket and light controller
+(user lights, backlight, persistence and restore).
+"""
+
 import asyncio
 import json
 import os
