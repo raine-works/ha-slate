@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable
+from datetime import timedelta
 import io
 import json
 from unittest.mock import patch
@@ -13,8 +15,9 @@ from homeassistant.components.assist_satellite import AssistSatelliteConfigurati
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from homeassistant.helpers import entity_registry as er, intent
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.ha_slate.const import CONF_DEVICE_ID, CONF_FINGERPRINT, CONF_TOKEN, DOMAIN
 
@@ -88,6 +91,7 @@ async def test_entities_created(hass: HomeAssistant, rig) -> None:
         ("button", "reboot"),
         ("button", "reload_kiosk"),
         ("event", "wake_word_event"),
+        ("timer_list", "timer_list"),
     ]:
         state = hass.states.get(_eid(hass, platform, key))
         assert state is not None and state.state != "unavailable", (platform, key)
@@ -278,29 +282,74 @@ async def test_continue_conversation_reopens_mic(hass: HomeAssistant, rig) -> No
     assert runs[1] == (PipelineStage.STT, None)
 
 
-async def test_timer_forwarded(hass: HomeAssistant, rig) -> None:
-    from homeassistant.components import intent
+def _timer_intent(hass: HomeAssistant, intent_type: str, **slots) -> Awaitable[intent.IntentResponse]:
+    """Handle a timer sentence said at the panel."""
+    device_id = er.async_get(hass).async_get(_eid(hass, "assist_satellite", "assist_satellite")).device_id
+    return intent.async_handle(
+        hass, "test", intent_type, {k: {"value": v} for k, v in slots.items()}, device_id=device_id
+    )
 
+
+async def test_voice_timers_live_in_the_panels_list(hass: HomeAssistant, rig) -> None:
+    """A timer set at the panel goes in its timer list, and each change reaches the panel."""
     await _setup(hass, rig)
-    sat = hass.data["entity_components"]["assist_satellite"].get_entity(
+    timers = _eid(hass, "timer_list", "timer_list")
+    satellite = hass.data["entity_components"]["assist_satellite"].get_entity(
         _eid(hass, "assist_satellite", "assist_satellite")
     )
-    timer = intent.TimerInfo(
-        id="t1",
-        name="pasta",
-        seconds=300,
-        device_id=sat.registry_entry.device_id,
-        start_hours=None,
-        start_minutes=5,
-        start_seconds=None,
-        created_at=0,
-        updated_at=0,
-        language="en",
-    )
-    sat._handle_timer(intent.TimerEventType.STARTED, timer)
-    await _wait(lambda: "timer_ticking" in rig.lightd.events)
-    sat._handle_timer(intent.TimerEventType.FINISHED, timer)
-    await _wait(lambda: "timer_ringing" in rig.lightd.events)
+    assert satellite.timer_list_entity_id == timers
+    sent: list[dict] = []
+    with patch.object(rig.agent.lightd, "voice_event", lambda ev, data=None: _record(sent, ev, data)):
+        await _timer_intent(hass, "HassStartTimer", name="pasta", minutes=5)
+        assert hass.states.get(timers).state == "1"
+        started = await _wait(lambda: _last(sent, "timer_ticking"))
+        assert (started["name"], started["total_seconds"], started["seconds_left"]) == ("pasta", 300, 300)
+
+        await _timer_intent(hass, "HassIncreaseTimer", minutes=1)
+        updated = await _wait(lambda: _last(sent, "timer_updated"))
+        assert updated["id"] == started["id"] and 355 <= updated["seconds_left"] <= 360
+
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=7))
+        assert (await _wait(lambda: _last(sent, "timer_ringing")))["id"] == started["id"]
+        assert hass.states.get(timers).state == "0"
+
+
+async def test_removed_timer_is_cancelled_on_the_panel(hass: HomeAssistant, rig) -> None:
+    """The panel only drops a running timer when told it's cancelled; a finished one needs nothing more."""
+    await _setup(hass, rig)
+    entity = hass.data["entity_components"]["timer_list"].get_entity(_eid(hass, "timer_list", "timer_list"))
+    sent: list[dict] = []
+    with patch.object(entity.device, "async_send", lambda msg: _record(sent, msg["event"], msg)):
+        running = await entity.async_create_timer(name=None, duration=timedelta(minutes=5))
+        await entity.async_remove_timer(running)
+        done = await entity.async_create_timer(name=None, duration=timedelta(minutes=5))
+        await entity.async_finish_timer(done)
+        await entity.async_remove_timer(done)
+        await _wait(lambda: len(sent) >= 4)
+        await asyncio.sleep(0.05)
+    assert [m["event"] for m in sent] == ["started", "cancelled", "started", "finished"]
+    assert (sent[1]["timer_id"], sent[1]["seconds_left"], sent[1]["is_active"]) == (running, 0, False)
+
+
+async def test_timers_run_on_while_the_panel_is_away(hass: HomeAssistant, rig) -> None:
+    """The list stays available, and a change made while the panel is away is dropped without an error."""
+    entry = await _setup(hass, rig)
+    timers = _eid(hass, "timer_list", "timer_list")
+    await _timer_intent(hass, "HassStartTimer", minutes=5)
+    with patch("custom_components.ha_slate.device.RECONNECT_MIN", 5):
+        await rig.drop_session()
+        await _wait(lambda: not entry.runtime_data.connected)
+        assert hass.states.get(timers).state == "1"
+        await _timer_intent(hass, "HassCancelTimer")
+        assert hass.states.get(timers).state == "0"
+
+
+async def _record(sent: list[dict], event: str, data: dict | None) -> None:
+    sent.append({**(data or {}), "event": event})
+
+
+def _last(sent: list[dict], event: str) -> dict | None:
+    return next((m for m in reversed(sent) if m["event"] == event), None)
 
 
 async def test_reconnect_after_panel_restart(hass: HomeAssistant, rig) -> None:

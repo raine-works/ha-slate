@@ -27,3 +27,6 @@ TTS_TIMEOUT_EXTRA: Final = 3.0
 EDGE_EFFECTS: Final = ["None", "Breathe", "Scan", "Pulse"]
 EVENT_WAKE_WORD_DETECTED: Final = f"{DOMAIN}_wake_word_detected"
 SERVICE_SYNC_WAKE_WORDS: Final = "sync_wake_words"
+
+# The timer list entity's key (its unique ID's ending), which the satellite points Home Assistant to
+TIMER_LIST_KEY = "timer_list"

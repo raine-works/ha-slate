@@ -22,7 +22,7 @@ the reasons behind both are in [`docs/spec.md`](docs/spec.md); read the section 
 | `meta-ha-slate/` | Product Yocto layer: distro, images, recipes, kernel fragments; BSP-specific parts in `dynamic-layers/<bsp>/` |
 | `apps/slate-agent/` | On-device agent (Python 3.12): TLS link to HA, wake words, voice turns |
 | `apps/slate-lightd/` | Edge light bar and backlight daemon (Python, no runtime dependencies) |
-| `custom_components/ha_slate/` | Home Assistant integration (HACS, HA ≥ 2026.10) |
+| `custom_components/ha_slate/` | Home Assistant integration (HACS, HA ≥ 2026.12) |
 | `tests/ha_slate/` | Integration tests: the real HA test harness against the real agent over TLS |
 | `scripts/` | `gen-dev-keys.sh` (dev RAUC CA into gitignored `keys/`), `gen-wheels.py` (agent's target wheel set) |
 

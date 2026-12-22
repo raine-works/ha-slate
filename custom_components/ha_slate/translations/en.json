@@ -76,7 +76,8 @@
       "muted": { "name": "Mute microphone" },
       "wake_sound": { "name": "Wake sound" }
     },
-    "text": { "kiosk_url": { "name": "Dashboard URL" } }
+    "text": { "kiosk_url": { "name": "Dashboard URL" } },
+    "timer_list": { "timers": { "name": "Timers" } }
   },
   "services": {
     "sync_wake_words": {
