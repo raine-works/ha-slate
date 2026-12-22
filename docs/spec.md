@@ -21,7 +21,7 @@ hardware-specific choice is isolated in a BSP glue layer or kas file so you can 
 | A3 | Audio: I2S MEMS mics, or a USB/XMOS mic array, plus an I2S class-D amp (MAX98357A class) | `slate-audio.cfg`, `slate-audio` recipe | Only the PipeWire node names change |
 | A4 | Edge bar: **48 × WS2812B/SK6812** on SPI0 MOSI at 5 V; an I2C LP50xx variant is also supported | `lightd.toml`, `slate-leds.cfg` | Pick the `sysfs` backend (§9.2) |
 | A5 | Power: IEEE 802.3at (Type 2, 25.5 W) PD; must degrade gracefully on 802.3af (12.95 W) | `[power]` in `lightd.toml` | See the power budget (§3.3) |
-| A6 | Home Assistant ≥ 2026.10 is on the same L2 network (mDNS works) or reachable by IP, and the `ha_slate` integration is installed (HACS or `custom_components/`) | `custom_components/ha_slate`, `kiosk.env` | Add the panel by IP in the integration's config flow |
+| A6 | Home Assistant ≥ 2026.12 is on the same L2 network (mDNS works) or reachable by IP, and the `ha_slate` integration is installed (HACS or `custom_components/`) | `custom_components/ha_slate`, `kiosk.env` | Add the panel by IP in the integration's config flow |
 
 **Open decisions for the hardware team:** (1) confirm the 802.3at PD class and expose the PD's
 "Type-2 detected" pin on a GPIO (§3.3); (2) confirm that SPI MOSI idles low, or add a pull-down (§9.2);
@@ -431,7 +431,7 @@ Hide the HA sidebar and header with the dashboard's kiosk options (for example t
 | **Custom integration `ha_slate` + `slate-agent`** (chosen) | **Yes.** A real `AssistSatelliteEntity`: voice settings UI, announce, start/continue conversation, timers, pipeline and VAD selects | microWakeWord + openWakeWord, pushed from HA's `custom_wake_words` folder, selectable in HA's wake word picker, up to 2 active. HA-side wake word engines as an alternative | Every panel capability is a normal entity on one device | None (zeroconf discovery) | Chosen |
 
 The integration subclasses the same base classes HA's own Wyoming and ESPHome integrations use
-(`AssistSatelliteEntity`, `AssistPipelineSelect`, `VadSensitivitySelect`, `intent.async_register_timer_handler`).
+(`AssistSatelliteEntity`, `AssistPipelineSelect`, `VadSensitivitySelect`, `InMemoryTimerListEntity`).
 That is what makes the panel indistinguishable from a built-in voice device in HA's UI.
 
 ### 8.2 Components
@@ -453,8 +453,8 @@ Home Assistant                                         Panel
 * **`slate-agent`** (Python 3.12, about 1,000 lines, 28 tests) is the panel's only network-facing process.
   It has no codecs and no media player: HA sends raw PCM, and `pw-cat` plays it into the echo-cancel
   sink. So the device image no longer contains ffmpeg or mpv, and needs no `commercial` license flag.
-* **`ha_slate`** (installable through HACS, needs HA ≥ 2026.10) owns everything user-facing. It is
-  tested against HA 2026.10.4 with the real agent running in-process over TLS (19 tests).
+* **`ha_slate`** (installable through HACS, needs HA ≥ 2026.12) owns everything user-facing. It is
+  tested against HA 2026.12.3 with the real agent running in-process over TLS (21 tests).
 
 ### 8.3 Slate Link protocol v1
 
@@ -565,7 +565,8 @@ is not a substitute for a far-field test with real voices; that is on the bring-
 
 | Entity | Type | Notes |
 |---|---|---|
-| *Panel name* | `assist_satellite` | States idle/listening/processing/responding. Announce, start conversation, ask question, timers |
+| *Panel name* | `assist_satellite` | States idle/listening/processing/responding. Announce, start conversation, ask question |
+| Timers | `timer_list` | The panel's timers, set by voice or from Home Assistant (dashboards, automations). HA keeps them and sends each change to the panel, which counts down on the edge bar and rings. They run on while the panel is away; an HA restart loses them |
 | Assistant | `select` | HA's own pipeline select (`AssistPipelineSelect`) |
 | Finished speaking detection | `select` | HA's own VAD sensitivity select |
 | Wake word sensitivity | `select` | default / more sensitive / fewer false wakes |
@@ -885,10 +886,10 @@ uv venv -p 3.14.10 .ha && uv pip install -p .ha/bin/python -r requirements-test.
 
 **Already checked in this repository:**
 
-* **`ha_slate` integration: 19 tests on HA 2026.10.4 (Python 3.14)**, each against the *real* agent
+* **`ha_slate` integration: 21 tests on HA 2026.12.3 (Python 3.14)**, each against the *real* agent
   running in-process over TLS:
   * Config flow: manual, zeroconf, a wrong-then-right pairing code, and an unreachable host.
-  * All 14 entities created and available.
+  * All 15 entities created and available.
   * Custom wake words: synced from `custom_wake_words/`, offered by `async_get_configuration`, and
     activated through `async_set_configuration`. Removal is propagated by the `sync_wake_words` action.
   * Every control reaches the panel (mute, volume, wake location, edge light RGB/effect, kiosk URL,
@@ -898,7 +899,7 @@ uv venv -p 3.14.10 .ha && uv pip install -p .ha/bin/python -r requirements-test.
   * Continue-conversation reopens the mic without a wake word; HA-side wake word mode
     (`start_stage=wake_word`).
   * Announcement through real ffmpeg conversion, played byte-exact.
-  * Timer forwarding, reconnect after the panel drops the session, and reauth after a factory reset.
+  * Voice timers in the panel's timer list, forwarded to the panel; reconnect after the panel drops the session, and reauth after a factory reset.
   * Refusals: a certificate that doesn't match the pinned fingerprint (no session; setup starts reauth),
     and a panel speaking another protocol version (no session, setup retries, pairing refused).
 * **`slate-agent`: 28 tests.** HMAC auth, pairing window/code/lockout, certificate stability, settings
@@ -912,7 +913,7 @@ uv venv -p 3.14.10 .ha && uv pip install -p .ha/bin/python -r requirements-test.
 * **`slate-lightd`: 52 tests** (WS2812 encoding, power limiter, effects, claims, voice-event mapping,
   light controller persistence, sysfs backend, control socket).
 * Upstream facts the design depends on, read from source: HA's `AssistSatelliteEntity`, the Wyoming and
-  ESPHome satellite implementations, the `custom_wake_words` convention, and timer handlers; also
+  ESPHome satellite implementations, the `custom_wake_words` convention, and timer lists; also
   `weston-init`, Cog 0.18 options and paths, PipeWire 1.0.9 system units and `pw-cat` raw stdio, and the
   pymicro/pyopen-wakeword APIs.
 * BitBake against the pinned Scarthgap layers (this v0.2 layer):

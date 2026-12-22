@@ -19,7 +19,7 @@ import time
 from typing import Any
 import wave
 
-from homeassistant.components import ffmpeg, intent, tts
+from homeassistant.components import ffmpeg, tts
 from homeassistant.components.assist_pipeline import PipelineEvent, PipelineEventType, PipelineStage
 from homeassistant.components.assist_satellite import (
     AssistSatelliteAnnouncement,
@@ -42,6 +42,7 @@ from .const import (
     CH_SPK,
     DOMAIN,
     EVENT_WAKE_WORD_DETECTED,
+    TIMER_LIST_KEY,
     TTS_SAMPLE_RATE,
     TTS_TIMEOUT_EXTRA,
 )
@@ -76,7 +77,7 @@ async def async_setup_entry(
 
 
 class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
-    """The panel as an Assist satellite: runs its voice turns, announcements and timers.
+    """The panel as an Assist satellite: runs its voice turns and announcements.
 
     ``SlateDevice`` routes the panel's pipeline messages and microphone audio here
     (``async_handle_message`` / ``async_handle_binary``); the entity streams TTS
@@ -101,18 +102,23 @@ class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
         self._ffmpeg: ffmpeg.FFmpegManager | None = None
 
     # -- HA plumbing -----------------------------------------------------------
-    def _select_entity(self, key: str) -> str | None:
-        return er.async_get(self.hass).async_get_entity_id(Platform.SELECT, DOMAIN, f"{self.device.device_id}-{key}")
+    def _entity_id(self, key: str, platform: Platform = Platform.SELECT) -> str | None:
+        return er.async_get(self.hass).async_get_entity_id(platform, DOMAIN, f"{self.device.device_id}-{key}")
 
     @property
     def pipeline_entity_id(self) -> str | None:
         """Entity ID of this panel's pipeline select, or None if it isn't registered."""
-        return self._select_entity("pipeline")
+        return self._entity_id("pipeline")
 
     @property
     def vad_sensitivity_entity_id(self) -> str | None:
         """Entity ID of this panel's VAD sensitivity select, or None if it isn't registered."""
-        return self._select_entity("vad_sensitivity")
+        return self._entity_id("vad_sensitivity")
+
+    @property
+    def timer_list_entity_id(self) -> str | None:
+        """Entity ID of the list that holds this panel's timers, or None if it isn't registered."""
+        return self._entity_id(TIMER_LIST_KEY, Platform.TIMER_LIST)
 
     @property
     def tts_options(self) -> dict[str, Any] | None:
@@ -126,13 +132,9 @@ class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
         }
 
     async def async_added_to_hass(self) -> None:
-        """Register with the device and as the timer handler for its HA device."""
+        """Register with the device."""
         await super().async_added_to_hass()
         self.device.satellite = self
-        assert self.registry_entry is not None and self.registry_entry.device_id is not None
-        self.async_on_remove(
-            intent.async_register_timer_handler(self.hass, self.registry_entry.device_id, self._handle_timer)
-        )
 
     async def async_will_remove_from_hass(self) -> None:
         """Unregister from the device and end any pipeline's audio stream."""
@@ -377,21 +379,6 @@ class SlateAssistSatellite(SlateEntity, AssistSatelliteEntity):
                 await self._played.wait()
         except TimeoutError:
             _LOGGER.debug("No played confirmation for announcement")
-
-    # -- timers ----------------------------------------------------------------
-    @callback
-    def _handle_timer(self, event_type: intent.TimerEventType, timer: intent.TimerInfo) -> None:
-        self._send(
-            {
-                "type": "timer",
-                "event": str(event_type),
-                "timer_id": timer.id,
-                "name": timer.name,
-                "total_seconds": getattr(timer, "created_seconds", timer.seconds),
-                "seconds_left": timer.seconds_left,
-                "is_active": timer.is_active,
-            }
-        )
 
 
 def _parse_wav(data: bytes) -> tuple[int, int, int, bytes] | None:

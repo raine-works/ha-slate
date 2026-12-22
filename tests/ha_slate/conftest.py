@@ -124,6 +124,13 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 
 
 @pytest.fixture(autouse=True)
+def config_folder(hass, tmp_path):
+    """Give each test its own /config: text to speech makes its cache folder there."""
+    hass.config.config_dir = str(tmp_path / "config")
+    (tmp_path / "config").mkdir()
+
+
+@pytest.fixture(autouse=True)
 async def core_components(hass):
     """conversation (via assist_pipeline) needs the core component's exposed entities."""
     from homeassistant.setup import async_setup_component
