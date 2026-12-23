@@ -149,7 +149,12 @@ class SlateConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self.async_step_pair()
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
-        """Start pairing an already added panel again (its token was refused).
+        """Start pairing an already added panel again.
+
+        Reauth starts when the panel refuses the token, or when its certificate no
+        longer matches the pinned fingerprint. Either way, the confirm step probes the
+        panel and pins the fingerprint it presents now (trust on first use again), so
+        reauth can accept a changed certificate.
 
         Args:
             entry_data: The existing config entry's data; its host and port are reused.
