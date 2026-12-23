@@ -74,6 +74,17 @@ class SlateConfigFlow(ConfigFlow, domain=DOMAIN):
             raise SlateConnectionError("no hello from device")
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Add a panel by a host and port entered by hand.
+
+        Args:
+            user_input: The submitted form (``host`` and ``port``), or None to show it.
+
+        Returns:
+            The form (again, with a ``cannot_connect`` error if the panel couldn't be
+            reached or sent no hello), the pair step once the panel answered, or an
+            ``already_configured`` abort if that panel is already added (its entry's host
+            and port are updated to the ones entered).
+        """
         errors: dict[str, str] = {}
         if user_input is not None:
             self._host, self._port = user_input[CONF_HOST], user_input[CONF_PORT]
@@ -94,6 +105,17 @@ class SlateConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
     async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> ConfigFlowResult:
+        """Handle a panel found by zeroconf discovery.
+
+        Args:
+            discovery_info: The mDNS service; its TXT ``id`` is the device id, and its
+                optional ``name`` titles the discovery.
+
+        Returns:
+            The confirm step, an ``invalid_discovery`` abort if the service has no device
+            id, or an ``already_configured`` abort if that panel is already added (its
+            entry's host and port are updated to the discovered ones).
+        """
         device_id = discovery_info.properties.get("id")
         if not device_id:
             return self.async_abort(reason="invalid_discovery")
@@ -107,6 +129,15 @@ class SlateConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self.async_step_zeroconf_confirm()
 
     async def async_step_zeroconf_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask the user to confirm adding a discovered panel, then probe it.
+
+        Args:
+            user_input: The submitted (empty) confirmation form, or None to show it.
+
+        Returns:
+            The confirmation form, the pair step once the panel answered, or a
+            ``cannot_connect`` abort if it couldn't be reached or sent no hello.
+        """
         if user_input is None:
             return self.async_show_form(
                 step_id="zeroconf_confirm", description_placeholders=self.context["title_placeholders"]
@@ -118,10 +149,33 @@ class SlateConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self.async_step_pair()
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Start pairing an already added panel again.
+
+        Reauth starts when the panel refuses the token, or when its certificate no
+        longer matches the pinned fingerprint. Either way, the confirm step probes the
+        panel and pins the fingerprint it presents now (trust on first use again), so
+        reauth can accept a changed certificate.
+
+        Args:
+            entry_data: The existing config entry's data; its host and port are reused.
+
+        Returns:
+            The reauth confirm step.
+        """
         self._host, self._port = entry_data[CONF_HOST], entry_data[CONF_PORT]
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask the user to confirm pairing again, then probe the panel.
+
+        Args:
+            user_input: The submitted (empty) confirmation form, or None to show it.
+
+        Returns:
+            The confirmation form, the pair step once the same panel answered, a
+            ``cannot_connect`` abort if it couldn't be reached or sent no hello, or a
+            ``wrong_device`` abort if a panel with a different device id answered.
+        """
         if user_input is None:
             return self.async_show_form(step_id="reauth_confirm")
         try:
@@ -133,6 +187,19 @@ class SlateConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self.async_step_pair()
 
     async def async_step_pair(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Pair with the probed panel, pinned to its fingerprint, for a long-term token.
+
+        Args:
+            user_input: The submitted form (an optional factory ``pairing_code``), or
+                None to show it.
+
+        Returns:
+            The form (again, with an error if pairing failed: ``invalid_code``,
+            ``locked``, ``pairing_window_closed``, ``already_paired``, ``pairing_failed``
+            for any other refusal, or ``cannot_connect``); otherwise a new config entry,
+            or, on reauth, the existing entry updated and reloaded and a
+            ``reauth_successful`` abort.
+        """
         errors: dict[str, str] = {}
         if user_input is not None:
             assert self._host and self._fingerprint
