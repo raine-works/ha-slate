@@ -260,7 +260,7 @@ meta-ha-slate/
 └── dynamic-layers/
     ├── raspberrypi/               # SoC fragments (bcm2711/bcm2712), A/B boot.scr,
     │                              # U-Boot 2026.10 for CM5
-    └── rauc/                      # system.conf, fw_env.config, hooks, mark-good gate, bundle
+    └── rauc/                      # system.conf, update hook, mark-good gate, bundle
 ```
 
 Outside the layer, the repository also holds `apps/slate-agent` and `apps/slate-lightd` (application
@@ -444,13 +444,13 @@ Home Assistant                                         Panel
 │  device        session, reconnect,   │  Slate Link  │  wake word store + engine (TFLite)       │
 │                wake word sync        │  protocol v1 │  voice state machine                     │
 │  assist_satellite  pipeline, TTS,    │              │  pw-cat capture (aec_mic) / playback     │
-│                announce, timers      │              │  (aec_sink)                              │
+│                announce              │              │  (aec_sink)                              │
 │  select / switch / number / light /  │              │  → slate-lightd (voice events, lights)   │
-│  text / button / event               │              │  → kiosk.env / reboot trigger files      │
+│  text / button / event / timer_list  │              │  → kiosk.env / reboot trigger files      │
 └──────────────────────────────────────┘              └──────────────────────────────────────────┘
 ```
 
-* **`slate-agent`** (Python 3.12, about 1,000 lines, 28 tests) is the panel's only network-facing process.
+* **`slate-agent`** (Python 3.12, about 1,800 lines, 28 tests) is the panel's only network-facing process.
   It has no codecs and no media player: HA sends raw PCM, and `pw-cat` plays it into the echo-cancel
   sink. So the device image no longer contains ffmpeg or mpv, and needs no `commercial` license flag.
 * **`ha_slate`** (installable through HACS, needs HA ≥ 2026.12) owns everything user-facing. It is
@@ -464,18 +464,18 @@ JSON text frames plus binary frames `<channel byte><payload>` (`0x01` mic PCM, `
 
 | Direction | Message | Purpose |
 |---|---|---|
-| panel → HA | `hello {device_id, name, model, sw_version, paired, nonce}` | First frame of every session |
+| panel → HA | `hello {protocol, device_id, name, model, sw_version, paired, nonce}` | First frame of every session |
 | HA → panel | `auth {proof = HMAC-SHA256(token, nonce)}` · `pair {code?}` | Authenticate (the token never crosses the wire) or pair |
-| panel → HA | `auth-ok {token?}` · `auth-failed {reason}` | `reason`: `invalid_auth`, `not_paired`, `invalid_code`, `pairing_window_closed`, `already_paired`, `locked` |
-| panel → HA | `state {settings, wake_words[], max_active_wake_words, lights, voice_state}` | Full state on connect and after every change |
+| panel → HA | `auth-ok {token?}` · `auth-failed {reason}` | `reason`: `invalid_auth`, `not_paired`, `invalid_code`, `pairing_window_closed`, `already_paired`, `locked`, `expected_auth` (the first message was neither `auth` nor `pair`) |
+| panel → HA | `state {settings, wake_words[], max_active_wake_words, lights, voice_state, sw_version}` | Full state on connect and after every change |
 | panel → HA | `wake-word-detected {wake_word_id, wake_word_phrase, probability}` | Feeds the wake word event entity and `ha_slate_wake_word_detected` |
-| panel → HA | `run-pipeline {run_id, start_stage: stt\|wake_word, wake_word_phrase?, conversation?}` + `0x01` frames, then `audio-end` | One Assist turn |
+| panel → HA | `run-pipeline {run_id, start_stage: stt\|wake_word, wake_word_id?, wake_word_phrase?, conversation?}` + `0x01` frames, then `audio-end` | One Assist turn |
 | HA → panel | `pipeline-event {run_id, event, data}` | `stt-vad-end` stops the mic; `intent-start`, `tts-end`, `run-end` and `error` drive state and LEDs |
 | HA → panel | `audio-start {purpose: tts\|announce, rate, width, channels}` + `0x02` frames + `audio-stop` | TTS and announcements as PCM |
 | panel → HA | `played {purpose, run_id}` | Playback drained. HA returns the satellite to idle and may reopen the mic (continue conversation) |
 | HA → panel | `start-listening {conversation}` | `start_conversation` and follow-up questions: listen without a wake word |
-| HA → panel | `set-config {settings}` · `light {target, …}` · `timer {event, …}` · `reboot` · `reload-kiosk` · `unpair` | Controls (request/response with `id`) |
-| HA → panel | `wake-word-sync {models[{id, sha256}]}` → `{missing, removed}`; `wake-word-upload {id, sha256, size, config}` + `0x03` frames + `wake-word-upload-end` | Custom model management |
+| HA → panel | `set-config {settings}` · `light {target, …}` · `timer {event, …}` · `reboot` · `reload-kiosk` · `unpair` | Controls. A message with an `id` is answered by `result {id, ok, …}`. The panel also takes `ping`, `get-state` and `stop`, which the integration doesn't send |
+| HA → panel | `wake-word-sync {models[{id, sha256}]}` → `{missing, removed}`; `wake-word-upload {wake_word_id, sha256, size, config}` + `0x03` frames + `wake-word-upload-end {wake_word_id}` | Custom model management |
 
 ### 8.4 Pairing and transport security
 
@@ -575,7 +575,7 @@ is not a substitute for a far-field test with real voices; that is on the bring-
 | Wake sound | `switch` | Chime on detection |
 | Volume | `number` | 0–100 %, applied per stream (`pw-cat --volume`) |
 | Edge light | `light` | RGB + brightness + effects None/Breathe/Scan/Pulse. Voice, timer and alert states temporarily take precedence |
-| Display | `light` | Backlight brightness. Off = dark screen, kiosk keeps running |
+| Display | `light` | Backlight brightness. Off = dark screen, kiosk keeps running. Only on a panel that reports a backlight |
 | Dashboard URL | `text` | Rewrites `/data/agent/kiosk.env`. The browser restarts on the new URL |
 | Reboot, Reload dashboard | `button` | Via the path-unit trigger files |
 | Wake word | `event` | `detected` with `wake_word_id`, `wake_word_phrase`, `probability`. Also fired as bus event `ha_slate_wake_word_detected` |
@@ -658,7 +658,7 @@ over timer countdown over the user's ambient colour" work without special cases.
 
 | Priority | Source | Trigger (agent voice event) | Effect |
 |---|---|---|---|
-| 90 | `system` | boot (2.5 s), RAUC pre/post-install | scan white / solid green |
+| 90 | `system` | boot (2.5 s), RAUC pre/post-install | scan in the accent colour (blue) / scan white, solid green |
 | 70 | `error` | `pipeline_error` | 3 red flashes (1.3 s TTL) |
 | 60 | `network` | `disconnected` (no HA session; also shown from lightd start until the agent connects) → cleared by `zeroconf: connected` | slow red breathe |
 | 50 | `alarm` | `timer_ringing` → cleared by `idle` | amber pulse |
@@ -676,7 +676,7 @@ over timer countdown over the user's ambient colour" work without special cases.
 * **Idle cost:** static frames are not re-sent. The render loop sleeps until a claim changes
   (1 s safety tick), so CPU use is effectively zero at idle.
 * **Backends:** `ws2812-spi` (spidev ioctl mode 0 / 8 bit / speed, single `write()` per frame),
-  `sysfs` (LED class with `multi_intensity`, one `pwrite` per changed segment), and `console`
+  `sysfs` (LED class with `multi_intensity`, writes only the segments that changed), and `console`
   (truecolor preview for QEMU and dev hosts).
 * **Control socket** `/run/slate-lightd/control.sock` (0660 root:slate, so only the agent and root
   services can use it) takes JSON lines: `voice_event`, `light`, `claim`, `release`, `status`. CLI:
@@ -872,9 +872,9 @@ cd apps/slate-agent && python3.12 -m venv .venv && .venv/bin/pip install -r requ
 
 # lightd
 cd apps/slate-lightd && python3.12 -m venv .venv && .venv/bin/pip install -r requirements-test.txt && .venv/bin/pytest -q
-.venv/bin/python -m slate_lightd --backend console -c lightd.toml.example   # bar preview in your terminal
+sudo .venv/bin/python -m slate_lightd --backend console -c lightd.toml.example   # bar preview in your terminal (root: it creates /run/slate-lightd)
 
-# HA integration (Python 3.14; runs the real agent in-process over TLS)
+# HA integration (Python 3.14; runs the real agent in-process over TLS; ffmpeg enables the announcement test)
 uv venv -p 3.14.10 .ha && uv pip install -p .ha/bin/python -r requirements-test.txt
 .ha/bin/python -m pytest -q tests/ha_slate
 .ha/bin/ruff check custom_components tests scripts && .ha/bin/ruff format --check custom_components tests scripts
